@@ -1,3 +1,16 @@
+ragnar-desktop (1.0-47) forky; urgency=medium
+
+  * ragnar-session: logout now terminates the logind session —
+    the orchestration previously ended with exit(0) after the
+    EndSession broadcast without ever ending the session scope,
+    so the compositor and every session client kept running
+    headless and the user had to fall back to the compositor's
+    emergency quit binding. TerminateSession (XDG_SESSION_ID,
+    GetSessionByPID fallback) tears the scope down through
+    logind and the display manager returns to the greeter.
+
+ -- LieraOS Project <projekt@lieraos.local>  Fri, 28 Nov 2025 13:50:00 +0100
+
 ragnar-desktop (1.0-46) forky; urgency=medium
 
   * Ragnar-owned GSettings schemas for the settings-daemon keys:

@@ -15,6 +15,12 @@
       xdg-desktop-autostart via dependencies (RefuseManualStart!);
       NO `Before=graphical-session.target` → ordering cycle
 - [x] `compositor-ready` + `ragnar-session-quit`/`inhibit` ported to Rust
+- [x] Logout terminates the logind session — the orchestration
+      previously ended with exit(0) after SessionOver without
+      ending the session scope, leaving the compositor and all
+      clients running headless; TerminateSession (XDG_SESSION_ID,
+      GetSessionByPID fallback) now tears the scope down through
+      logind and the display manager returns to the greeter
 - [ ] `cargo test` suite (registry, parser, inhibitor tests)
 - [ ] Actually consume `EndSessionResponse` replies (currently only logged)
 - [ ] Purge legacy packages (ragnar-desktop-view, libragnar-*, gir1.2-*, dbgsym)

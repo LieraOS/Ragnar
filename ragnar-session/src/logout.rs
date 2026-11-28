@@ -50,9 +50,67 @@ pub async fn run(conn: &Connection, req: EndRequest) -> zbus::Result<()> {
     match req.action {
         1 => logind(conn, "Reboot").await?,
         2 => logind(conn, "PowerOff").await?,
-        _ => {}
+        _ => {
+            // Logout: the session ends when logind tears down the
+            // session scope — every client, the compositor and us
+            // included, and the display manager returns to the
+            // greeter. Merely exiting here (the previous behavior)
+            // killed only the session manager and left the whole
+            // graphical session running headless — the user had to
+            // fall back to the compositor's emergency quit binding.
+            if let Err(e) = terminate_logind_session().await {
+                eprintln!("ragnar-session: TerminateSession failed: {e}");
+            }
+        }
     }
+    // Reboot/poweroff return before this point only if logind
+    // didn't act; for logout the SIGTERM cascade usually beats
+    // us here — exit is the fallback for a session running
+    // outside logind's reach (nested development compositors).
     std::process::exit(0);
+}
+
+/// Ends the calling user's logind session — the scope teardown
+/// SIGTERMs every session process including the compositor.
+///
+/// Session id discovery: XDG_SESSION_ID first (inherited when
+/// ragnar-session runs inside the session scope), falling back
+/// to logind's GetSessionByPID for dbus-activated instances.
+/// Fails harmlessly when the session runs outside logind —
+/// the caller then exits the process as before.
+async fn terminate_logind_session() -> zbus::Result<()> {
+    let sys = Connection::system().await?;
+    let id = match std::env::var("XDG_SESSION_ID") {
+        Ok(id) if !id.is_empty() => id,
+        _ => {
+            // GetSessionByPID returns the session object path —
+            // the id is its last component ("session2" → "2").
+            let msg = sys
+                .call_method(
+                    Some("org.freedesktop.login1"),
+                    "/org/freedesktop/login1",
+                    Some("org.freedesktop.login1.Manager"),
+                    "GetSessionByPID",
+                    &(std::process::id()),
+                )
+                .await?;
+            let path = msg
+                .body()
+                .deserialize::<zbus::zvariant::OwnedObjectPath>()?;
+            path.as_str()
+                .trim_start_matches("/org/freedesktop/login1/session/")
+                .to_string()
+        }
+    };
+    sys.call_method(
+        Some("org.freedesktop.login1"),
+        "/org/freedesktop/login1",
+        Some("org.freedesktop.login1.Manager"),
+        "TerminateSession",
+        &(id.as_str()),
+    )
+    .await?;
+    Ok(())
 }
 
 /// Emits a `ClientPrivate` signal on every registered client object.
@@ -123,9 +181,11 @@ async fn open_end_session_dialog(conn: &Connection, dialog_type: u32) -> zbus::R
         }
         false
     };
-    Ok(tokio::time::timeout(std::time::Duration::from_secs(60), wait)
-        .await
-        .unwrap_or(false))
+    Ok(
+        tokio::time::timeout(std::time::Duration::from_secs(60), wait)
+            .await
+            .unwrap_or(false),
+    )
 }
 
 /// Invokes a logind power action on the system bus.
