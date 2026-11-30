@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <!-- Ragnar task-manager icon in the Valkyrie theme palette:
+       plum rounded tile with a lavender activity pulse. -->
+  <rect x="4" y="4" width="40" height="40" rx="8" ry="8" fill="#4a3b63"/>
+  <polyline points="10,29 17,29 21,15 27,37 31,23 38,23"
+            fill="none" stroke="#c9b8f5" stroke-width="3"
+            stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -363,3 +363,9 @@ msgstr "Normal (30 FPS)"
 
 msgid "Flüssig (60 FPS)"
 msgstr "Fluid (60 FPS)"
+
+msgid "Zu Favoriten hinzufügen"
+msgstr "Add to favorites"
+
+msgid "Aus Favoriten entfernen"
+msgstr "Remove from favorites"

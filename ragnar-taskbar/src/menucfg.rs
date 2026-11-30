@@ -35,7 +35,20 @@ pub struct MenuCfg {
     /// Display order of categories by their display name (standard
     /// labels and custom names mixed). Empty = built-in order.
     pub cat_order: Vec<String>,
+    /// Ordered desktop ids shown in the icon-only favorites column
+    /// (leftmost). An absent `[favorites]` group means "never
+    /// touched" → shipped defaults; a present-but-empty list is a
+    /// real user choice and stays empty.
+    pub favorites: Vec<String>,
 }
+
+/// Shipped favorites — the apps every LieraOS install has.
+const DEFAULT_FAVORITES: &[&str] = &[
+    "firefox.desktop",
+    "org.gnome.Terminal.desktop",
+    "org.lieraos.ragnar.TaskManager.desktop",
+    "thunderbird.desktop",
+];
 
 impl Default for MenuCfg {
     fn default() -> Self {
@@ -47,6 +60,7 @@ impl Default for MenuCfg {
             renames: std::collections::HashMap::new(),
             hidden: std::collections::HashSet::new(),
             cat_order: Vec::new(),
+            favorites: DEFAULT_FAVORITES.iter().map(|s| s.to_string()).collect(),
         }
     }
 }
@@ -93,6 +107,18 @@ pub fn load() -> MenuCfg {
                 .string(&g, "list")
                 .map(|s| s.split(';').map(|x| x.to_string()).collect())
                 .unwrap_or_default();
+        } else if g == "favorites" {
+            // Group exists → explicit user state (even when empty);
+            // only a missing group keeps the shipped defaults.
+            cfg.favorites = kf
+                .string(&g, "list")
+                .map(|s| {
+                    s.split(';')
+                        .filter(|x| !x.is_empty())
+                        .map(|x| x.to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
         }
     }
     cfg
@@ -120,6 +146,8 @@ pub fn save(cfg: &MenuCfg) {
     if !cfg.cat_order.is_empty() {
         kf.set_string("order", "list", &cfg.cat_order.join(";"));
     }
+    // Always written — an empty favorites list is a real user choice.
+    kf.set_string("favorites", "list", &cfg.favorites.join(";"));
     let dir = path().parent().unwrap().to_path_buf();
     let _ = std::fs::create_dir_all(&dir);
     let _ = kf.save_to_file(path());

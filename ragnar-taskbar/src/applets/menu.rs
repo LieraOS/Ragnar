@@ -8,6 +8,7 @@
 // session power dialog (ragnar-power-dialog offers the individual
 // actions). All data is real: apps come from gio::AppInfo and
 // categories from the .desktop Categories fields.
+use super::menu_fav;
 use gtk4::gio;
 use gtk4::prelude::*;
 use std::cell::Cell;
@@ -48,6 +49,19 @@ pub fn build(icon_size: i32, edge: &str) -> gtk4::Widget {
         let win = crate::menu::shell_at(b, &edge);
         crate::menu::show(&win, &content(icon_size));
     });
+    // Right-click jumps straight into the start-menu settings page —
+    // same dialog the bar properties offer, pre-selected.
+    let rclick = gtk4::GestureClick::new();
+    rclick.set_button(gtk4::gdk::BUTTON_SECONDARY);
+    {
+        let b = button.clone();
+        rclick.connect_released(move |_, _, _, _| {
+            if let Some(w) = b.root().and_then(|r| r.downcast::<gtk4::Window>().ok()) {
+                crate::settings::open_menu(&w);
+            }
+        });
+    }
+    button.add_controller(rclick);
 
     button.upcast()
 }
@@ -121,6 +135,10 @@ fn content(icon_size: i32) -> gtk4::Widget {
         cats.sort_by_key(|(_, name, _)| order.iter().position(|o| o == name).unwrap_or(usize::MAX));
     }
 
+    // Favorites state early — every app row wires its right-click
+    // add/remove handler against it; the column widget attaches later.
+    let fav = menu_fav::FavState::new(cfg.favorites.clone(), all.clone(), icon_size);
+
     // One list per used category inside a stack — switching pages is
     // instant, which is what makes hover-switching feel right.
     let stack = gtk4::Stack::new();
@@ -134,6 +152,7 @@ fn content(icon_size: i32) -> gtk4::Widget {
         &all_apps(&cats),
         icon_size,
         &cfg.renames,
+        &fav,
     );
     cat_col.append(&cat_button(
         &stack,
@@ -152,6 +171,7 @@ fn content(icon_size: i32) -> gtk4::Widget {
             apps,
             icon_size,
             &cfg.renames,
+            &fav,
         );
         cat_col.append(&cat_button(
             &stack,
@@ -168,7 +188,7 @@ fn content(icon_size: i32) -> gtk4::Widget {
     let results = gtk4::ListBox::new();
     results.set_selection_mode(gtk4::SelectionMode::None);
     for app in &all {
-        results.append(&app_row(app, icon_size, &cfg.renames));
+        results.append(&app_row(app, icon_size, &cfg.renames, &fav));
     }
     let search_scroll = gtk4::ScrolledWindow::new();
     search_scroll.set_hexpand(true);
@@ -209,6 +229,20 @@ fn content(icon_size: i32) -> gtk4::Widget {
 
     let body = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     body.set_vexpand(true);
+
+    // Favorites column — icon-only strip left of the categories.
+    // attach() fills it and hides the strip when nothing resolves.
+    let fav_col = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+    let fav_scroll = gtk4::ScrolledWindow::new();
+    fav_scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
+    fav_scroll.set_propagate_natural_width(true);
+    fav_scroll.set_child(Some(&fav_col));
+    let fav_wrap = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    fav_wrap.append(&fav_scroll);
+    fav_wrap.append(&gtk4::Separator::new(gtk4::Orientation::Vertical));
+    fav.attach(fav_col, fav_wrap.clone().upcast());
+    body.append(&fav_wrap);
+
     if cfg.show_categories {
         let cat_scroll = gtk4::ScrolledWindow::new();
         cat_scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
@@ -258,6 +292,7 @@ fn add_cat_page(
     apps: &[gio::AppInfo],
     icon_size: i32,
     renames: &std::collections::HashMap<String, String>,
+    fav: &menu_fav::FavState,
 ) {
     let scroll = gtk4::ScrolledWindow::new();
     scroll.set_vexpand(true);
@@ -265,7 +300,7 @@ fn add_cat_page(
     let list = gtk4::ListBox::new();
     list.set_selection_mode(gtk4::SelectionMode::None);
     for app in apps {
-        list.append(&app_row(app, icon_size, renames));
+        list.append(&app_row(app, icon_size, renames, fav));
     }
     scroll.set_child(Some(&list));
     stack.add_named(&scroll, Some(key));
@@ -321,6 +356,7 @@ fn app_row(
     app: &gio::AppInfo,
     icon_size: i32,
     renames: &std::collections::HashMap<String, String>,
+    fav: &menu_fav::FavState,
 ) -> gtk4::Widget {
     let row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let icon = app
@@ -338,6 +374,16 @@ fn app_row(
     let row = gtk4::ListBoxRow::new();
     row.set_child(Some(&row_box));
     unsafe { row.set_data("app", app.clone()) };
+    // Right-click → add/remove-favorite popover anchored to the row.
+    let rclick = gtk4::GestureClick::new();
+    rclick.set_button(gtk4::gdk::BUTTON_SECONDARY);
+    {
+        let (row, id, fav) = (row.clone(), id.clone(), fav.clone());
+        rclick.connect_released(move |_, _, _, _| {
+            menu_fav::fav_popover(&row.clone().upcast(), &id, &fav)
+        });
+    }
+    row.add_controller(rclick);
     row.upcast()
 }
 
@@ -386,7 +432,7 @@ fn session_strip() -> gtk4::Widget {
 /// sees its parent as dead ("Refusing to render service to dead
 /// parents") and refuses to run. DO_NOT_REAP_CHILD keeps the parent
 /// alive; the watch prevents the zombie.
-fn spawn_app(cmd: &str) {
+pub(super) fn spawn_app(cmd: &str) {
     use gtk4::glib::SpawnFlags;
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
@@ -419,7 +465,7 @@ fn spawn_app(cmd: &str) {
 /// Build a spawnable command from an AppInfo: take its commandline
 /// and drop freedesktop field codes — a menu click supplies no
 /// files, so %f/%F/%u/%U and friends expand to nothing.
-fn launch_cmd(info: &gio::AppInfo) -> String {
+pub(super) fn launch_cmd(info: &gio::AppInfo) -> String {
     const CODES: [&str; 13] = [
         "%f", "%F", "%u", "%U", "%d", "%D", "%n", "%N", "%i", "%c", "%k", "%v", "%m",
     ];

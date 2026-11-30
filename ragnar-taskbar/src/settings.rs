@@ -39,7 +39,17 @@ pub struct Ui {
 }
 
 /// Open (or focus) the settings window.
+/// Open the dialog pre-selected on the start-menu page — the
+/// right-click target of the start button.
+pub fn open_menu(parent: &gtk4::Window) {
+    open_at(parent, true);
+}
+
 pub fn open(parent: &gtk4::Window) {
+    open_at(parent, false);
+}
+
+fn open_at(parent: &gtk4::Window, menu_page: bool) {
     let win = gtk4::Window::builder()
         .title(crate::i18n::tr("Taskbar-Einstellungen"))
         .transient_for(parent)
@@ -147,6 +157,11 @@ pub fn open(parent: &gtk4::Window) {
         });
     }
     rebuild_all(&ui);
+    // Deep link — right-click on the start button lands directly on
+    // the start-menu page instead of the first bar page.
+    if menu_page {
+        set_page(&ui, true);
+    }
     win.present();
 }
 
