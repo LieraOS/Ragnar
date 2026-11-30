@@ -155,10 +155,58 @@ pub fn present(app: &adw::Application) {
     // reliable signal is the pointer leaving our surface. `leave`
     // only fires after an `enter`, so keyboard-only use (pointer
     // never inside) never triggers it.
+    //
+    // The dialog opens wherever the pointer happens to sit — often
+    // already inside its bounds, since it anchors top-centre where
+    // the pointer just pressed a shortcut. That pointer's first
+    // `leave` is an accidental brush, not a deliberate exit, and
+    // must not close the dialog. Only a pointer that entered *after*
+    // the map earns close-on-leave; an inside-at-open pointer counts
+    // as "outside" once it has left once, and arms from then on.
+    let armed = Rc::new(std::cell::Cell::new(false));
+    let inside_at_open = Rc::new(std::cell::Cell::new(false));
+    {
+        let inside = inside_at_open.clone();
+        win.connect_map(move |w| {
+            let Some(surface) = w.surface() else { return };
+            let Some(display) = gdk::Display::default() else {
+                return;
+            };
+            let Some(device) = display.default_seat().and_then(|s| s.pointer()) else {
+                return;
+            };
+            // device_position reports data only while the device
+            // hovers the surface — Some means "inside at open".
+            if surface.device_position(&device).is_some() {
+                inside.set(true);
+            }
+        });
+    }
     let pointer = gtk4::EventControllerMotion::new();
     {
+        let armed = armed.clone();
+        let inside = inside_at_open.clone();
+        pointer.connect_enter(move |_, _, _| {
+            // A hover-in from outside is deliberate — it arms
+            // close-on-leave.
+            if !inside.get() {
+                armed.set(true);
+            }
+        });
+    }
+    {
         let win = win.clone();
-        pointer.connect_leave(move |_| win.close());
+        let armed = armed.clone();
+        let inside = inside_at_open.clone();
+        pointer.connect_leave(move |_| {
+            if armed.get() {
+                win.close();
+            } else {
+                // Swallowed the inside-at-open leave — from here the
+                // pointer counts as outside, so its next enter arms.
+                inside.set(false);
+            }
+        });
     }
     win.add_controller(pointer);
     win.connect_is_active_notify(|w| {

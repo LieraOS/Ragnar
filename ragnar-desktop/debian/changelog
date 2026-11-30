@@ -1,3 +1,20 @@
+ragnar-desktop (1.0-51) forky; urgency=medium
+
+  * ragnar-run-dialog: no longer closes when the pointer merely
+    moves — a pointer already inside the dialog bounds at map time
+    gets one free leave; close-on-leave only arms once the pointer
+    deliberately entered after the window appeared
+
+ -- Devin <devin@lieraos.local>  Sun, 30 Nov 2026 13:20:00 +0100
+
+ragnar-desktop (1.0-50) forky; urgency=medium
+
+  * ragnar-taskbar: icon-only favourites column in the start menu
+    (right-click add/remove, persisted defaults), right-click on
+    the start button opens the settings dialog on the menu page
+
+ -- Devin <devin@lieraos.local>  Sun, 30 Nov 2026 12:40:00 +0100
+
 ragnar-desktop (1.0-49) forky; urgency=medium
 
   * ragnar-taskbar: start-menu search now matches name, generic
