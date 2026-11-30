@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Skald
+Name=Ragnar Volume
+Name[de]=Ragnar Lautstärke
 GenericName=Audio Settings
 GenericName[de]=Audio-Einstellungen
 Comment=PipeWire audio control: devices, volume, effects
@@ -8,6 +9,6 @@ Comment[de]=PipeWire-Audioeinstellungen: Geräte, Lautstärke, Effekte
 Exec=ragnar-skald
 Icon=multimedia-volume-control
 Categories=Settings;AudioVideo;Audio;
-Keywords=audio;sound;volume;pipewire;
-Keywords[de]=audio;klang;lautstärke;pipewire;
+Keywords=audio;sound;volume;pipewire;skald;
+Keywords[de]=audio;klang;lautstärke;pipewire;skald;
 StartupNotify=true

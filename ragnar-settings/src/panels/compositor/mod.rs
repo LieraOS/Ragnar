@@ -13,6 +13,8 @@
 mod decoration;
 mod future;
 mod layout;
+mod odin;
+mod policy;
 mod widgets;
 
 use super::common;
@@ -44,6 +46,7 @@ pub fn build() -> Widget {
 
     page.append(&decoration::section());
     page.append(&layout::section());
+    page.append(&policy::section());
     page.append(&future::section());
 
     page.upcast()

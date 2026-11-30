@@ -81,7 +81,9 @@ pub fn build() -> gtk4::Box {
     // ragnar-wallpaper, which swaps swaybg for ragnar-livewall
     // (or back) the moment the switch flips.
     let anim_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    anim_row.append(&gtk4::Label::new(Some(&gettext("Animated wallpaper (beta):"))));
+    anim_row.append(&gtk4::Label::new(Some(&gettext(
+        "Animated wallpaper (beta):",
+    ))));
     let anim_sw = gtk4::Switch::new();
     anim_sw.set_active(wallpaper_anim::enabled());
     anim_sw.set_valign(gtk4::Align::Center);
@@ -102,8 +104,7 @@ pub fn build() -> gtk4::Box {
         {
             let sel = selected.clone();
             fx_btn.connect_clicked(move |b| {
-                let Some(win) = b.root().and_then(|r| r.downcast::<gtk4::Window>().ok())
-                else {
+                let Some(win) = b.root().and_then(|r| r.downcast::<gtk4::Window>().ok()) else {
                     return;
                 };
                 wallpaper_fx::open(&win, std::path::Path::new(&active_for(&sel.borrow())));

@@ -3213,3 +3213,43 @@ msgid ""
 "Rules give matching windows their own placement, state and decoration when "
 "they open. Changes apply immediately — no restart needed."
 msgstr ""
+
+#: src/panels/compositor/policy.rs:23
+msgid "Floating"
+msgstr ""
+
+#: src/panels/compositor/policy.rs:24
+msgid "Tiling"
+msgstr ""
+
+#: src/panels/compositor/policy.rs:25
+msgid "Spatial (3D)"
+msgstr ""
+
+#: src/panels/compositor/policy.rs:55
+msgid "Layout mode"
+msgstr ""
+
+#: src/panels/compositor/policy.rs:59 src/panels/compositor/policy.rs:70
+msgid "Per-monitor layout mode"
+msgstr ""
+
+#: src/panels/compositor/policy.rs:61
+msgid "Window layout modes are an Odin feature — labwc always runs floating."
+msgstr ""
+
+#: src/panels/compositor/policy.rs:72
+msgid "Odin's settings channel did not answer — the compositor may be running nested or an older build."
+msgstr ""
+
+#: src/panels/compositor/policy.rs:84
+msgid "Default layout"
+msgstr ""
+
+#: src/panels/compositor/policy.rs:85
+msgid "Applies to every monitor without its own setting."
+msgstr ""
+
+#: src/panels/compositor/policy.rs:101
+msgid "Layouts apply instantly and per monitor — switching a monitor to spatial replaces its window view with the 3D scene. Windows keep running underneath."
+msgstr ""

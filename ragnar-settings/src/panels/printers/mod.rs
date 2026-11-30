@@ -46,7 +46,10 @@ pub fn build() -> gtk4::Widget {
         if pdf.as_deref() == Some(queue.as_str()) {
             continue;
         }
-        page.append(&common::section(&format!("{queue} — {}", gettext("Defaults"))));
+        page.append(&common::section(&format!(
+            "{queue} — {}",
+            gettext("Defaults")
+        )));
         page.append(&cups::defaults_card(&queue));
     }
 

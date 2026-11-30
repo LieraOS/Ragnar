@@ -96,6 +96,13 @@ pub enum FxEffect {
     Echo,
     /// `convolver` + dry-mix — reverb level 0..10 mapped to wet gain.
     Reverb,
+    /// `fastLookaheadLimiter` LADSPA (swh-plugins) — linked-stereo
+    /// clip-protection ceiling, always the last chain stage. It is an
+    /// automatic protection, not a user effect: no slider and no
+    /// persisted value, it only engages when a peak would exceed
+    /// full scale before the float→s32 conversion at the hardware
+    /// sink. Skipped entirely when swh-plugins is not installed.
+    Limiter,
 }
 
 impl FxEffect {
@@ -106,6 +113,7 @@ impl FxEffect {
             FxEffect::Treble => "treble",
             FxEffect::Echo => "echo",
             FxEffect::Reverb => "reverb",
+            FxEffect::Limiter => "limiter",
         }
     }
 
@@ -116,6 +124,7 @@ impl FxEffect {
             "treble" => Some(Self::Treble),
             "echo" => Some(Self::Echo),
             "reverb" => Some(Self::Reverb),
+            "limiter" => Some(Self::Limiter),
             _ => None,
         }
     }
@@ -127,6 +136,7 @@ impl FxEffect {
             FxEffect::Treble => "Treble",
             FxEffect::Echo => "Echo",
             FxEffect::Reverb => "Reverb",
+            FxEffect::Limiter => "Limiter",
         }
     }
 
@@ -143,6 +153,10 @@ impl FxEffect {
             FxEffect::Echo => ("Gain 2", 0.1),
             // Reverb level = wet gain of the dry/wet mixer, 0..1.
             FxEffect::Reverb => ("Gain 2", 0.1),
+            // Limiter ceiling in dB — currently no slider drives it;
+            // the mapping is kept correct so a future UI control can
+            // reuse the params path without touching this function.
+            FxEffect::Limiter => ("Limit (dB)", 1.0),
         }
     }
 }
@@ -291,6 +305,9 @@ pub enum LadspaPlugin {
     /// `mbeq_1197.so` — swh multiband EQ, shapes the vocal timbre
     /// behind the pitch shifter (mono, same proven topology).
     Mbeq,
+    /// `fast_lookahead_limiter_1913.so` — swh linked-stereo lookahead
+    /// limiter used as the output chain's clip-protection ceiling.
+    Limiter,
 }
 
 impl LadspaPlugin {
@@ -305,6 +322,7 @@ impl LadspaPlugin {
             LadspaPlugin::Gate => "gate_1410",
             LadspaPlugin::Rnnoise => "librnnoise_ladspa",
             LadspaPlugin::Mbeq => "mbeq_1197",
+            LadspaPlugin::Limiter => "fast_lookahead_limiter_1913",
         }
     }
 }

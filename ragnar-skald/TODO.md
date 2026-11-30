@@ -37,6 +37,10 @@
   - [x] Echo (`delay` + dry/wet `mixer` tee topology)
   - [x] Reverb (`convolver` + synthesized impulse response, generated
         at runtime into `$XDG_STATE_HOME/lieraaudio/reverb-ir.wav`)
+  - [x] Limiter (`fastLookaheadLimiter` LADSPA, linked stereo) — fixed
+        last stage with −1 dBFS ceiling so EQ/echo boosts cannot
+        hard-clip at the sink's float→s32 conversion; skipped when
+        swh-plugins is not installed
 - [x] Live control via `Props`/`params` pods (`SPA_PROP_params` struct)
       — routed to each module's first graph node
 - [x] `effects_widget.rs` wired: master switch + sliders on output tab
@@ -109,6 +113,10 @@
 - [x] Live-verified: real mic → denoise → voice(robot) → echo →
       `lieraaudio.mic.out` (default source `*`), teardown restores
       source 65 and the daemon exits
+- [x] Chain volume isolation: unique `media.name` per stage capture
+      (WP restore no longer smears the entry volume onto internal
+      stages — caused multiplied gain or near-silence), `.in`/`.out`
+      pinned to unity, split `volume`/`channelVolumes` normalized
 
 ### Tests
 - [x] 17 unit tests (pods, IR, mic args/graph/presets, serde compat)

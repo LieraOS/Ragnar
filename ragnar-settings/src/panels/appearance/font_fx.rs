@@ -13,8 +13,8 @@
 use crate::i18n::msgid;
 use crate::panels::ini;
 use gettextrs::gettext;
-use gtk4::prelude::*;
 use gtk4::glib;
+use gtk4::prelude::*;
 use std::path::PathBuf;
 
 const SECTION: &str = "names";
@@ -90,7 +90,11 @@ pub fn build() -> gtk4::Box {
     ));
 
     // Colour pickers -> #rrggbb.
-    group.append(&color_row(&gettext("Base colour"), "color1", &get("color1", "#ffffff")));
+    group.append(&color_row(
+        &gettext("Base colour"),
+        "color1",
+        &get("color1", "#ffffff"),
+    ));
     group.append(&color_row(
         &gettext("Wave colour"),
         "color2",

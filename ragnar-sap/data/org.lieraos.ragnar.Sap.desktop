@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Ragnar SAP
-Name[de]=Ragnar SAP
+Name=Ragnar Print & Scan
+Name[de]=Ragnar Drucken und Scannen
 GenericName=Scanner and Printer
 GenericName[de]=Scanner und Drucker
 Comment=Scan and print workflows for the Ragnar desktop
@@ -10,5 +10,5 @@ Exec=ragnar-sap
 Icon=scanner
 Terminal=false
 Categories=Office;Graphics;Scanning;
-Keywords=scan;print;scanner;printer;pdf;scannen;drucken;
+Keywords=scan;print;scanner;printer;pdf;scannen;drucken;sap;
 StartupNotify=true

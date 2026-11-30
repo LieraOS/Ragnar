@@ -17,8 +17,8 @@ use gtk4::prelude::*;
 use gtk4::{Box, Orientation};
 use std::process::Command;
 
-use crate::i18n::msgid;
 use super::common;
+use crate::i18n::msgid;
 
 /// SANE option keys this panel exposes.
 const KEYS: &[&str] = &["resolution", "mode", "source"];
@@ -31,13 +31,21 @@ const KEYS: &[&str] = &["resolution", "mode", "source"];
 pub fn card() -> gtk4::ListBox {
     let card = common::card();
     let dev_dd = gtk4::DropDown::from_strings(&[]);
-    card.append(&common::row(&gettext("Device"), "", dev_dd.clone().upcast()));
+    card.append(&common::row(
+        &gettext("Device"),
+        "",
+        dev_dd.clone().upcast(),
+    ));
 
     let opt_dds: Vec<(String, gtk4::DropDown)> = KEYS
         .iter()
         .map(|k| {
             let dd = gtk4::DropDown::from_strings(&[]);
-            card.append(&common::row(&gettext(opt_label(k)), "", dd.clone().upcast()));
+            card.append(&common::row(
+                &gettext(opt_label(k)),
+                "",
+                dd.clone().upcast(),
+            ));
             (k.to_string(), dd)
         })
         .collect();
@@ -65,7 +73,9 @@ pub fn card() -> gtk4::ListBox {
         let status = status.clone();
         let gen = gen.clone();
         move |idx: u32| {
-            let Some(dev) = ids.borrow().get(idx as usize).cloned() else { return };
+            let Some(dev) = ids.borrow().get(idx as usize).cloned() else {
+                return;
+            };
             let my_gen = gen.get() + 1;
             gen.set(my_gen);
             status.set_label(&gettext("Reading device options…"));
@@ -199,9 +209,17 @@ fn parse_option(out: &str, key: &str) -> Option<(Vec<String>, String)> {
         let Some(rest) = t.strip_prefix("--").and_then(|r| r.strip_prefix(key)) else {
             continue;
         };
-        let Some(rest) = rest.strip_prefix(' ') else { continue };
-        let Some(open) = rest.rfind('[') else { continue };
-        let current = rest[open..].trim_end_matches(']').trim_start_matches('[').trim().to_string();
+        let Some(rest) = rest.strip_prefix(' ') else {
+            continue;
+        };
+        let Some(open) = rest.rfind('[') else {
+            continue;
+        };
+        let current = rest[open..]
+            .trim_end_matches(']')
+            .trim_start_matches('[')
+            .trim()
+            .to_string();
         let choices = rest[..open]
             .split('|')
             .map(str::trim)
@@ -216,7 +234,8 @@ fn parse_option(out: &str, key: &str) -> Option<(Vec<String>, String)> {
 /// Stored default for one option key ("" when unset).
 fn load_saved(dev: &str, key: &str) -> Option<String> {
     let kf = KeyFile::new();
-    kf.load_from_file(config_path(), gtk4::glib::KeyFileFlags::NONE).ok()?;
+    kf.load_from_file(config_path(), gtk4::glib::KeyFileFlags::NONE)
+        .ok()?;
     let group = format!("Scanner:{dev}");
     let k = match key {
         "resolution" => "resolution-dpi",

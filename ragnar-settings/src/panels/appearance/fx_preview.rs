@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
-use gtk4::{GLArea, glib};
+use gtk4::{glib, GLArea};
 
 use super::fx_preview_gl as gl_part;
 
@@ -61,10 +61,7 @@ pub const FX_CLOUDS: u8 = 7;
 impl FxView {
     /// (rects, params) of a multi-region effect — None for the
     /// single-band glow.
-    pub fn region_fx(
-        &mut self,
-        id: u8,
-    ) -> Option<(&mut [[f32; 4]; 4], &mut [f32; 3])> {
+    pub fn region_fx(&mut self, id: u8) -> Option<(&mut [[f32; 4]; 4], &mut [f32; 3])> {
         match id {
             FX_STARS => Some((&mut self.stars_rects, &mut self.stars)),
             FX_MIST => Some((&mut self.mist_rects, &mut self.mist)),
@@ -186,4 +183,3 @@ impl FxPreview {
         }
     }
 }
-

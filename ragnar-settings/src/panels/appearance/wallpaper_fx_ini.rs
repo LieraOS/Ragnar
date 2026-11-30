@@ -51,12 +51,11 @@ pub fn load_ini(image: &Path, fx: &Rc<RefCell<FxView>>, rows: &[EffectRow]) {
                     }
                 }
                 f.aurora[0] = getf("aurora.intensity", 1.0);
-                f.aurora[1] =
-                    if ini::get(&map, &sec, "aurora").as_deref() != Some("false") {
-                        1.0
-                    } else {
-                        0.0
-                    };
+                f.aurora[1] = if ini::get(&map, &sec, "aurora").as_deref() != Some("false") {
+                    1.0
+                } else {
+                    0.0
+                };
                 widget_state.push((f.aurora[1] > 0.5, vec![f.aurora[0]]));
                 continue;
             }
@@ -96,8 +95,7 @@ pub fn save_ini(image: &Path, fx: &Rc<RefCell<FxView>>, rows: &[EffectRow]) {
     let f = fx.borrow();
     for row in rows {
         let spec = row.spec;
-        let mut kv: Vec<(String, String)> =
-            vec![(spec.ini.into(), on(row.sw.is_active()))];
+        let mut kv: Vec<(String, String)> = vec![(spec.ini.into(), on(row.sw.is_active()))];
         if spec.id == FX_GLOW {
             kv.push(("aurora.region".into(), rect_str(&f.aurora_rect)));
         } else if let Some(rects) = f.region_rects(spec.id) {

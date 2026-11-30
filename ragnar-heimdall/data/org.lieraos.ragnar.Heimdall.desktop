@@ -1,10 +1,14 @@
 [Desktop Entry]
 Type=Application
-Name=Heimdall
+Name=Ragnar Network
+Name[de]=Ragnar Netzwerk
+GenericName=Network Manager
+GenericName[de]=Netzwerkverwaltung
 Comment=Network manager and configuration tool for the Ragnar desktop
 Icon=network-workgroup
 Exec=ragnar-heimdall
 Categories=System;Settings;Network;
 Terminal=false
 StartupNotify=true
-Keywords=network;settings;connection;wifi;ethernet;vpn;dns;firewall;
+Keywords=network;settings;connection;wifi;ethernet;vpn;dns;firewall;heimdall;
+Keywords[de]=netzwerk;einstellungen;verbindung;wlan;heimdall;

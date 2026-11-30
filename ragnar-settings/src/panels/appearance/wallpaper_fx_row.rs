@@ -13,7 +13,9 @@ use gtk4::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::fx_preview::{FxView, FX_CLOUDS, FX_FLIES, FX_GLOW, FX_MIST, FX_RAIN, FX_SNOW, FX_STARS};
+use super::fx_preview::{
+    FxView, FX_CLOUDS, FX_FLIES, FX_GLOW, FX_MIST, FX_RAIN, FX_SNOW, FX_STARS,
+};
 use super::wallpaper_fx_ini as fx_ini;
 
 /// One parameter slider of an effect.
@@ -61,8 +63,22 @@ pub const EFFECTS: &[EffectSpec] = &[
         ini: "stars",
         enabled_def: false,
         sliders: &[
-            SliderSpec { label: "Star density", ini: "density", lo: 0.0, hi: 1.0, def: 0.7, param: 0 },
-            SliderSpec { label: "Star twinkle speed", ini: "speed", lo: 0.0, hi: 3.0, def: 1.0, param: 1 },
+            SliderSpec {
+                label: "Star density",
+                ini: "density",
+                lo: 0.0,
+                hi: 1.0,
+                def: 0.7,
+                param: 0,
+            },
+            SliderSpec {
+                label: "Star twinkle speed",
+                ini: "speed",
+                lo: 0.0,
+                hi: 3.0,
+                def: 1.0,
+                param: 1,
+            },
         ],
     },
     EffectSpec {
@@ -71,8 +87,22 @@ pub const EFFECTS: &[EffectSpec] = &[
         ini: "mist",
         enabled_def: false,
         sliders: &[
-            SliderSpec { label: "Mist opacity", ini: "opacity", lo: 0.0, hi: 1.0, def: 0.35, param: 0 },
-            SliderSpec { label: "Mist drift speed", ini: "drift", lo: 0.0, hi: 3.0, def: 1.0, param: 1 },
+            SliderSpec {
+                label: "Mist opacity",
+                ini: "opacity",
+                lo: 0.0,
+                hi: 1.0,
+                def: 0.35,
+                param: 0,
+            },
+            SliderSpec {
+                label: "Mist drift speed",
+                ini: "drift",
+                lo: 0.0,
+                hi: 3.0,
+                def: 1.0,
+                param: 1,
+            },
         ],
     },
     EffectSpec {
@@ -81,8 +111,22 @@ pub const EFFECTS: &[EffectSpec] = &[
         ini: "snow",
         enabled_def: false,
         sliders: &[
-            SliderSpec { label: "Snow density", ini: "density", lo: 0.0, hi: 1.0, def: 0.7, param: 0 },
-            SliderSpec { label: "Snow fall speed", ini: "speed", lo: 0.0, hi: 3.0, def: 1.0, param: 1 },
+            SliderSpec {
+                label: "Snow density",
+                ini: "density",
+                lo: 0.0,
+                hi: 1.0,
+                def: 0.7,
+                param: 0,
+            },
+            SliderSpec {
+                label: "Snow fall speed",
+                ini: "speed",
+                lo: 0.0,
+                hi: 3.0,
+                def: 1.0,
+                param: 1,
+            },
         ],
     },
     EffectSpec {
@@ -91,8 +135,22 @@ pub const EFFECTS: &[EffectSpec] = &[
         ini: "rain",
         enabled_def: false,
         sliders: &[
-            SliderSpec { label: "Rain strength", ini: "strength", lo: 0.0, hi: 1.0, def: 0.6, param: 0 },
-            SliderSpec { label: "Rain speed", ini: "speed", lo: 0.0, hi: 3.0, def: 1.0, param: 1 },
+            SliderSpec {
+                label: "Rain strength",
+                ini: "strength",
+                lo: 0.0,
+                hi: 1.0,
+                def: 0.6,
+                param: 0,
+            },
+            SliderSpec {
+                label: "Rain speed",
+                ini: "speed",
+                lo: 0.0,
+                hi: 3.0,
+                def: 1.0,
+                param: 1,
+            },
         ],
     },
     EffectSpec {
@@ -101,8 +159,22 @@ pub const EFFECTS: &[EffectSpec] = &[
         ini: "fireflies",
         enabled_def: false,
         sliders: &[
-            SliderSpec { label: "Firefly count", ini: "density", lo: 0.0, hi: 1.0, def: 0.6, param: 0 },
-            SliderSpec { label: "Firefly drift speed", ini: "speed", lo: 0.0, hi: 3.0, def: 1.0, param: 1 },
+            SliderSpec {
+                label: "Firefly count",
+                ini: "density",
+                lo: 0.0,
+                hi: 1.0,
+                def: 0.6,
+                param: 0,
+            },
+            SliderSpec {
+                label: "Firefly drift speed",
+                ini: "speed",
+                lo: 0.0,
+                hi: 3.0,
+                def: 1.0,
+                param: 1,
+            },
         ],
     },
     EffectSpec {
@@ -111,8 +183,22 @@ pub const EFFECTS: &[EffectSpec] = &[
         ini: "clouds",
         enabled_def: false,
         sliders: &[
-            SliderSpec { label: "Cloud shadow opacity", ini: "opacity", lo: 0.0, hi: 1.0, def: 0.4, param: 0 },
-            SliderSpec { label: "Cloud shadow speed", ini: "speed", lo: 0.0, hi: 3.0, def: 1.0, param: 1 },
+            SliderSpec {
+                label: "Cloud shadow opacity",
+                ini: "opacity",
+                lo: 0.0,
+                hi: 1.0,
+                def: 0.4,
+                param: 0,
+            },
+            SliderSpec {
+                label: "Cloud shadow speed",
+                ini: "speed",
+                lo: 0.0,
+                hi: 3.0,
+                def: 1.0,
+                param: 1,
+            },
         ],
     },
 ];
@@ -174,7 +260,15 @@ pub fn build(spec: &'static EffectSpec, page: &gtk4::Box) -> EffectRow {
     exp.set_label_widget(Some(&head));
     exp.set_child(Some(&body));
     page.append(&exp);
-    EffectRow { spec, sw, reg, minus, reset, count, scales }
+    EffectRow {
+        spec,
+        sw,
+        reg,
+        minus,
+        reset,
+        count,
+        scales,
+    }
 }
 
 /// Enable switch -> FxView. Region effects write their enabled
@@ -207,7 +301,11 @@ pub fn wire_minus(row: &EffectRow, fx: &Rc<RefCell<FxView>>) {
             if cnt > 0 {
                 rects[cnt - 1] = [0.0; 4];
             }
-            p[2] = if sw.is_active() { fx_ini::region_count(rects) } else { 0.0 };
+            p[2] = if sw.is_active() {
+                fx_ini::region_count(rects)
+            } else {
+                0.0
+            };
         }
     });
 }

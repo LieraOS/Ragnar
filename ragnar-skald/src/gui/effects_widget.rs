@@ -192,6 +192,8 @@ impl EffectsWidget {
             FxEffect::Treble => f64::from(cfg.equalizer.treble()),
             FxEffect::Echo => f64::from(cfg.echo.intensity()),
             FxEffect::Reverb => f64::from(cfg.reverb.intensity()),
+            // Automatic protection stage — no slider exists for it.
+            FxEffect::Limiter => 0.0,
         }
     }
 
@@ -286,6 +288,8 @@ impl EffectsWidget {
                         let _ = cfg.reverb.set_intensity(v as u8);
                         cfg.reverb.set_enabled(v > 0.0);
                     }
+                    // Automatic protection stage — nothing persisted.
+                    FxEffect::Limiter => {}
                 }
                 drop(st);
                 save();

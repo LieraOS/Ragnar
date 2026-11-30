@@ -1,3 +1,20 @@
+ragnar-desktop (1.0-49) forky; urgency=medium
+
+  * ragnar-taskbar: start-menu search now matches name, generic
+    name and .desktop Keywords — renamed apps stay findable under
+    their codenames (skald, valkyrie, heimdall, eye, sap).
+
+ -- LieraOS Project <projekt@lieraos.local>  Mon, 30 Nov 2026 07:05:00 +0100
+
+ragnar-desktop (1.0-48) forky; urgency=medium
+
+  * ragnar-core: rebuild of the staged component set — picks up
+    the current working-tree state of the Rust session
+    components. NOTE: ragnar-settings ships as its own
+    cargo-deb package and is not part of this bundle.
+
+ -- LieraOS Project <projekt@lieraos.local>  Sun, 29 Nov 2026 07:34:57 +0100
+
 ragnar-desktop (1.0-47) forky; urgency=medium
 
   * ragnar-session: logout now terminates the logind session —

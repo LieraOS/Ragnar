@@ -35,6 +35,10 @@ Designed to integrate with a custom taskbar - right-click on speaker icon → Pr
 - **Reverb (Hall)**: 0 to Level 10
 - **Echo**: 0 to Level 10
 - **Bass/Equalizer**: Adjustable highs and lows
+- **Clip protection**: a linked-stereo `fastLookaheadLimiter`
+  (swh-plugins, −1 dBFS ceiling) is always the last chain stage —
+  EQ/echo boosts can no longer hard-clip at the sink's integer
+  conversion. Skipped gracefully when swh-plugins is not installed.
 
 ## Phase 2: Input Device Control
 
@@ -72,7 +76,7 @@ daemon owns the chains:
   (globally visible) fx nodes — PipeWire accepts control writes from
   any client, so live updates work without an IPC protocol
 
-### Optional LADSPA plugins (voice presets / noise gate)
+### Optional LADSPA plugins (voice presets / noise gate / limiter)
 
 | Plugin | Package | Used for |
 |---|---|---|
@@ -81,6 +85,7 @@ daemon owns the chains:
 | `ringmod_1188.so` | `swh-plugins` | Robot voice |
 | `gate_1410.so` | `swh-plugins` | Noise reduction (fallback) |
 | `pitch_scale_1193.so` | `swh-plugins` | Pitch fallback |
+| `fast_lookahead_limiter_1913.so` | `swh-plugins` | Output clip protection |
 
 Missing plugins degrade gracefully: the stage runs as a pass-through
 and the GUI marks the preset as unavailable (`(Plugin fehlt)`).
@@ -99,8 +104,16 @@ and the GUI marks the preset as unavailable (`(Plugin fehlt)`).
 - GUI wired end-to-end: device list, slider, mute, boost — all real
 - **Built-in effects live**: native `filter-chain` modules —
   Bass EQ (`bq_lowshelf`), Treble EQ (`bq_highshelf`), Echo (`delay`),
-  Reverb (`convolver` + synthesized IR). No EasyEffects required for
-  everyday effects; live control via `SPA_PROP_params`.
+  Reverb (`convolver` + synthesized IR), terminated by a stereo
+  lookahead limiter at −1 dBFS so boosts can never clip the output.
+  No EasyEffects required for everyday effects; live control via
+  `SPA_PROP_params`.
+- **Chain volume isolation**: every chain stage capture gets a unique
+  `media.name` — WirePlumber restores sink volumes keyed by media.name,
+  and a shared name let one stored record smear the user's endpoint
+  volume onto every internal stage (gain multiplied per stage).
+  Internal `.in`/`.out` nodes are additionally pinned to unity, and
+  split `volume`/`channelVolumes` state gets normalized on sight.
 - **Phase 2 mic chain live**: denoise (rnnoise/gate) → voice preset → echo
   feeding the virtual `lieraaudio.mic.out` source; verified end-to-end
   against a real microphone (links + default reroute + teardown).

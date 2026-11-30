@@ -9,7 +9,7 @@
 // ~/.local/share/ragnar-livewall/ wins as dev override.
 
 use std::cell::{Cell, RefCell};
-use std::ffi::{CString, c_void};
+use std::ffi::{c_void, CString};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::OnceLock;
@@ -58,11 +58,18 @@ pub(crate) struct Gl {
 /// Locate the shared fragment shader for a dialect.
 /// `es` picks the ES file, `false` the desktop-GL file.
 fn shader_file(es: bool) -> Option<String> {
-    let name = if es { "effects_es.glsl" } else { "effects_gl.glsl" };
+    let name = if es {
+        "effects_es.glsl"
+    } else {
+        "effects_gl.glsl"
+    };
     let mut user = glib::user_data_dir();
     user.push("ragnar-livewall");
     user.push(name);
-    for p in [user, PathBuf::from(format!("/usr/share/ragnar-livewall/{name}"))] {
+    for p in [
+        user,
+        PathBuf::from(format!("/usr/share/ragnar-livewall/{name}")),
+    ] {
         if let Ok(s) = std::fs::read_to_string(&p) {
             return Some(s);
         }
@@ -223,8 +230,15 @@ pub(crate) fn init_gl(area: &GLArea, st: &Rc<Gl>) -> Result<(), String> {
         gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_WRAP_T, gl::CLAMP_TO_EDGE as i32);
         gl::PixelStorei(gl::UNPACK_ALIGNMENT, 1);
         gl::TexImage2D(
-            gl::TEXTURE_2D, 0, gl::RGBA as i32, w, h, 0, gl::RGBA,
-            gl::UNSIGNED_BYTE, data.as_ptr() as *const c_void,
+            gl::TEXTURE_2D,
+            0,
+            gl::RGBA as i32,
+            w,
+            h,
+            0,
+            gl::RGBA,
+            gl::UNSIGNED_BYTE,
+            data.as_ptr() as *const c_void,
         );
         st.tex.set(tex);
     }
@@ -238,8 +252,13 @@ pub(crate) fn draw(st: &Rc<Gl>, fx: &FxView, t: f32) {
         gl::UseProgram(st.prog.get());
         gl::Uniform1f(uni.time, t);
         gl::Uniform2f(uni.res, iw as f32, ih as f32);
-        gl::Uniform4f(uni.aurora_rect, fx.aurora_rect[0], fx.aurora_rect[1],
-                      fx.aurora_rect[2], fx.aurora_rect[3]);
+        gl::Uniform4f(
+            uni.aurora_rect,
+            fx.aurora_rect[0],
+            fx.aurora_rect[1],
+            fx.aurora_rect[2],
+            fx.aurora_rect[3],
+        );
         gl::Uniform2f(uni.aurora, fx.aurora[0], fx.aurora[1]);
         gl::Uniform4fv(uni.stars_rect, 4, fx.stars_rects.as_ptr() as *const f32);
         gl::Uniform3f(uni.stars, fx.stars[0], fx.stars[1], fx.stars[2]);
@@ -259,8 +278,14 @@ pub(crate) fn draw(st: &Rc<Gl>, fx: &FxView, t: f32) {
         if st.es.get() {
             gl::BindBuffer(gl::ARRAY_BUFFER, st.vbo.get());
             gl::EnableVertexAttribArray(st.a_pos.get() as u32);
-            gl::VertexAttribPointer(st.a_pos.get() as u32, 2, gl::FLOAT,
-                                    gl::FALSE, 0, std::ptr::null());
+            gl::VertexAttribPointer(
+                st.a_pos.get() as u32,
+                2,
+                gl::FLOAT,
+                gl::FALSE,
+                0,
+                std::ptr::null(),
+            );
             gl::DrawArrays(gl::TRIANGLES, 0, 6);
             gl::DisableVertexAttribArray(st.a_pos.get() as u32);
         } else {

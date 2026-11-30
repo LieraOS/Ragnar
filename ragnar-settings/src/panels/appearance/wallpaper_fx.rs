@@ -67,10 +67,8 @@ pub fn open(parent: &gtk4::Window, image: &Path) {
         fx_row::wire_sliders(row, &fx);
     }
     wire_region_toggles(&rows, &target);
-    let switches: Vec<(u8, gtk4::Switch)> = rows
-        .iter()
-        .map(|r| (r.spec.id, r.sw.clone()))
-        .collect();
+    let switches: Vec<(u8, gtk4::Switch)> =
+        rows.iter().map(|r| (r.spec.id, r.sw.clone())).collect();
     wire_drag(&preview, &fx, &target, &switches);
     fx_ini::load_ini(image, &fx, &rows);
 
@@ -85,8 +83,7 @@ pub fn open(parent: &gtk4::Window, image: &Path) {
     let save = gtk4::Button::with_label(&gettext("Save"));
     save.add_css_class("suggested-action");
     {
-        let (w, f, img, rs) =
-            (win.clone(), fx.clone(), image.to_path_buf(), rows.clone());
+        let (w, f, img, rs) = (win.clone(), fx.clone(), image.to_path_buf(), rows.clone());
         save.connect_clicked(move |_| {
             fx_ini::save_ini(&img, &f, &rs);
             w.close();
@@ -208,8 +205,7 @@ fn wire_drag(
         });
     }
     {
-        let (fx, tgt, st, sl) =
-            (fx.clone(), target.clone(), start.clone(), slot.clone());
+        let (fx, tgt, st, sl) = (fx.clone(), target.clone(), start.clone(), slot.clone());
         let area = preview.area.clone();
         let switches = switches.to_vec();
         drag.connect_drag_update(move |_, dx, dy| {

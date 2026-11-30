@@ -18,10 +18,17 @@
 //! properties):
 //!
 //! ```text
-//! apps → bass.in ─→ bass.out ─→ treble.in → treble.out
-//!      → echo.in  ─→ echo.out ─→ reverb.in → reverb.out
-//!      → gain.in  ─→ gain.out ─→ <session default sink>
+//! apps → bass.in   ─→ bass.out   ─→ treble.in → treble.out
+//!      → echo.in   ─→ echo.out   ─→ reverb.in → reverb.out
+//!      → limiter.in ─→ limiter.out ─→ <session default sink>
 //! ```
+//!
+//! The limiter is the fixed last stage: a linked-stereo
+//! `fastLookaheadLimiter` (swh-plugins) that clamps peaks at −1 dBFS
+//! so EQ boosts can never reach the hardware sink's float→s32
+//! conversion above full scale — clipping there is what produced
+//! audible crackling. It is skipped when the plugin is missing
+//! (same degrade pattern as a missing reverb IR).
 
 use std::ffi::CString;
 
@@ -29,7 +36,8 @@ use pipewire::context::Context;
 use pipewire::sys as pw_sys;
 use tracing::{debug, warn};
 
-use super::types::FxEffect;
+use super::micfx;
+use super::types::{FxEffect, LadspaPlugin};
 
 /// Node name prefix used to recognize Skald-owned fx nodes in the
 /// registry (and to keep them out of the user-facing device list).
@@ -52,14 +60,17 @@ pub fn capture_node_name(effect: FxEffect) -> String {
     format!("{FX_NODE_PREFIX}{}.in", effect.key())
 }
 
-/// Stable chain order: bass → treble → echo → reverb.
-/// Reverb is last so its playback (no target) lands on the session
-/// default sink and follows output-device changes.
+/// Stable chain order: bass → treble → echo → reverb → limiter.
+/// The limiter is last so its playback (no target) lands on the
+/// session default sink and follows output-device changes — and so
+/// it sees the fully summed/boosted signal right before the wire
+/// format conversion that would otherwise hard-clip it.
 const CHAIN_ORDER: &[FxEffect] = &[
     FxEffect::Bass,
     FxEffect::Treble,
     FxEffect::Echo,
     FxEffect::Reverb,
+    FxEffect::Limiter,
 ];
 
 /// Build the module `args` string (SPA-JSON) for one effect.
@@ -76,6 +87,16 @@ pub fn module_args(effect: FxEffect, next: Option<&str>, ir_path: &str) -> Strin
     };
     let key = effect.key();
     let graph = graph_config(effect, ir_path);
+    // WirePlumber restores sink volumes keyed by `media.name`, so every
+    // stage needs a UNIQUE name: sharing one made WP push the entry's
+    // stored volume onto every internal capture, multiplying the gain
+    // through the chain. The chain entry keeps the established name so
+    // the user's persisted volume survives rebuilds.
+    let media_name = if Some(effect) == CHAIN_ORDER.first().copied() {
+        "Skald Effekte input".to_string()
+    } else {
+        format!("Skald Effekte {key} input")
+    };
 
     format!(
         "{{ node.description = \"Skald: {label}\" \
@@ -85,6 +106,7 @@ pub fn module_args(effect: FxEffect, next: Option<&str>, ir_path: &str) -> Strin
             capture.props = {{ \
                 node.name = \"{prefix}{key}.in\" \
                 node.description = \"Skald Effekte\" \
+                media.name = \"{media_name}\" \
                 media.class = Audio/Sink \
             }} \
             playback.props = {{ \
@@ -97,6 +119,7 @@ pub fn module_args(effect: FxEffect, next: Option<&str>, ir_path: &str) -> Strin
         graph = graph,
         prefix = FX_NODE_PREFIX,
         key = key,
+        media_name = media_name,
     )
 }
 
@@ -144,7 +167,46 @@ fn graph_config(effect: FxEffect, ir_path: &str) -> String {
                 {{ output = \"fx_verb:Out\" input = \"fx_mix:In 2\" }} \
             ] }}"
         ),
+        FxEffect::Limiter => limiter_graph(),
     }
+}
+
+/// Static limiter tuning — no runtime control on purpose:
+/// unity input gain, −1 dBFS ceiling and a 100 ms release. The
+/// ceiling catches every peak the EQ/echo/reverb stages can push
+/// over full scale; the release stays above one bass cycle so the
+/// limiter does not modulate inside a waveform period.
+const LIMITER_CONTROL: &str =
+    r#""Input gain (dB)" = 0.0 "Limit (dB)" = -1.0 "Release time (s)" = 0.1"#;
+
+/// Stereo clip-protection graph — always the last chain stage.
+///
+/// `fastLookaheadLimiter` is a *linked* stereo plugin: both channels
+/// share one gain-reduction path, so the stereo image never shifts
+/// under limiting. Because it exposes two inputs and two outputs the
+/// graph engine cannot auto-duplicate it per channel — the `inputs`/
+/// `outputs` lists must name both ports explicitly. Runtime `params`
+/// still reach the first (only) node `fx`, keeping the ceiling
+/// live-adjustable if a control is ever added.
+fn limiter_graph() -> String {
+    format!(
+        "{{ nodes = [ {spec} ] \
+            inputs  = [ \"fx:Input 1\"  \"fx:Input 2\" ] \
+            outputs = [ \"fx:Output 1\" \"fx:Output 2\" ] }}",
+        spec = micfx::ladspa_spec(
+            LadspaPlugin::Limiter,
+            "fastLookaheadLimiter",
+            LIMITER_CONTROL,
+        )
+    )
+}
+
+/// Whether the protection limiter can load on this system
+/// (swh-plugins installed). When missing the chain simply runs
+/// without its ceiling stage — the same degrade pattern as a
+/// missing reverb IR.
+pub fn limiter_available() -> bool {
+    micfx::ladspa_path(LadspaPlugin::Limiter).is_some()
 }
 
 fn single_node(label: &str, control: &str) -> String {
@@ -253,4 +315,77 @@ pub unsafe fn destroy_module(ptr: *mut pw_sys::pw_impl_module) {
 /// The ordered effect chain — used to wire `target.object` links.
 pub fn chain_order() -> &'static [FxEffect] {
     CHAIN_ORDER
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limiter_is_the_last_chain_stage() {
+        // Clip protection must see the fully summed signal: it has to
+        // be the terminal module whose playback lands on the session
+        // default sink.
+        assert_eq!(chain_order().last(), Some(&FxEffect::Limiter));
+        assert_eq!(chain_order().first(), Some(&FxEffect::Bass));
+    }
+
+    #[test]
+    fn capture_names_roundtrip_all_effects() {
+        for effect in chain_order() {
+            let name = capture_node_name(*effect);
+            assert_eq!(effect_for_capture(&name), Some(*effect));
+        }
+        assert_eq!(effect_for_capture("skald.fx.limiter.out"), None);
+        assert_eq!(effect_for_capture("other.node.in"), None);
+    }
+
+    #[test]
+    fn limiter_module_wires_linked_stereo_ports() {
+        let args = module_args(FxEffect::Limiter, None, "");
+        assert!(args.contains("fastLookaheadLimiter"));
+        assert!(args.contains("node.name = \"skald.fx.limiter.in\""));
+        assert!(args.contains("node.name = \"skald.fx.limiter.out\""));
+        // Linked stereo plugin: both channels routed through one node.
+        for port in ["fx:Input 1", "fx:Input 2", "fx:Output 1", "fx:Output 2"] {
+            assert!(args.contains(port), "missing stereo port {port}");
+        }
+        // Fixed protection params must be inside the plugin range.
+        assert!(args.contains(r#""Limit (dB)" = -1.0"#));
+        assert!(args.contains(r#""Input gain (dB)" = 0.0"#));
+        // Last stage: no target — playback follows the session sink.
+        assert!(!args.contains("target.object"));
+    }
+
+    #[test]
+    fn mid_chain_limiter_targets_next_capture() {
+        let args = module_args(FxEffect::Limiter, Some("skald.fx.next.in"), "");
+        assert!(args.contains("target.object = \"skald.fx.next.in\""));
+    }
+
+    #[test]
+    fn every_stage_capture_has_unique_media_name() {
+        // WP restores sink volumes keyed by media.name — shared names
+        // made one stored record land on every internal stage.
+        let mut names = Vec::new();
+        for effect in chain_order() {
+            let args = module_args(*effect, Some("skald.fx.next.in"), "");
+            let name = args
+                .split("media.name = \"")
+                .nth(1)
+                .and_then(|rest| rest.split('"').next())
+                .expect("capture.props must set media.name");
+            assert!(
+                !names.contains(&name.to_string()),
+                "media.name {name} collides between stages"
+            );
+            names.push(name.to_string());
+        }
+        // The chain entry keeps the established name so WirePlumber's
+        // persisted volume record keeps applying to it.
+        assert_eq!(
+            names.first().map(String::as_str),
+            Some("Skald Effekte input")
+        );
+    }
 }

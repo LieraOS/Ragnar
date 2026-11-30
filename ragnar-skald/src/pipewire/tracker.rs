@@ -301,9 +301,12 @@ impl Tracker {
             match self.classify_fx(id, &name, direction, &description) {
                 Some(ep) => ep,
                 None => {
-                    // Internal stage output — not an endpoint, but its
-                    // volume must be pinned to unity (see fx_plumbing).
-                    if name.ends_with(".out") {
+                    // Internal stage node — not an endpoint, but its
+                    // volume must be pinned to unity (see fx_plumbing):
+                    // WP restore state and foreign writers can push a
+                    // stray gain onto chain captures, and every decibel
+                    // there multiplies the whole chain output.
+                    if name.ends_with(".in") || name.ends_with(".out") {
                         self.fx_plumbing.insert(id);
                     }
                     return;

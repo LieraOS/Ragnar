@@ -203,7 +203,9 @@ pub fn open_settings(_parent: &gtk4::Label) {
             let tip = if editable {
                 None
             } else {
-                Some(crate::i18n::tr("Nur änderbar, wenn Netzwerkzeit (NTP) aus ist"))
+                Some(crate::i18n::tr(
+                    "Nur änderbar, wenn Netzwerkzeit (NTP) aus ist",
+                ))
             };
             d.set_tooltip_text(tip.as_deref());
             t.set_tooltip_text(tip.as_deref());
@@ -249,7 +251,11 @@ pub fn open_settings(_parent: &gtk4::Label) {
                     if ntp_on != *init_ntp {
                         calls.push(vec![
                             "set-ntp".into(),
-                            if ntp_on { "true".into() } else { "false".into() },
+                            if ntp_on {
+                                "true".into()
+                            } else {
+                                "false".into()
+                            },
                         ]);
                     }
                     let date = d.text().to_string();

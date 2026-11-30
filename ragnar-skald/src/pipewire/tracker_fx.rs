@@ -77,12 +77,19 @@ impl Tracker {
             }
         };
         let chain = fxchain::chain_order();
-        // Effects that cannot load (missing IR) are skipped and the
-        // following module becomes the link target instead.
+        // Effects that cannot load are skipped and the following
+        // module becomes the link target instead: reverb without an
+        // IR file, the limiter without swh-plugins (its ceiling is a
+        // protection, not audible processing, so degrading is safe).
+        let limiter_ok = fxchain::limiter_available();
+        if !limiter_ok {
+            warn!("swh-plugins limiter missing — clip protection stage skipped");
+        }
         let usable: Vec<FxEffect> = chain
             .iter()
             .copied()
             .filter(|e| !(matches!(e, FxEffect::Reverb) && ir_path.is_empty()))
+            .filter(|e| !(matches!(e, FxEffect::Limiter) && !limiter_ok))
             .collect();
         // Load in reverse chain order so each module's `target.object`
         // (the next module's capture node) already exists when the

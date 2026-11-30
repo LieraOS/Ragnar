@@ -13,8 +13,8 @@ use gtk4::prelude::*;
 use gtk4::{Box, Orientation};
 use std::process::Command;
 
-use crate::i18n::msgid;
 use super::common;
+use crate::i18n::msgid;
 
 /// lpadmin lives in /usr/sbin, which is not guaranteed on PATH.
 const LPADMIN: &str = "/usr/sbin/lpadmin";
@@ -99,7 +99,11 @@ fn printer_row(name: &str, is_default: bool, card: &gtk4::ListBox) -> gtk4::List
     }
     controls.append(&del);
 
-    let sub = if is_default { gettext("Default printer") } else { String::new() };
+    let sub = if is_default {
+        gettext("Default printer")
+    } else {
+        String::new()
+    };
     common::row(name, &sub, controls.upcast())
 }
 

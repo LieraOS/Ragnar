@@ -50,8 +50,9 @@ impl Tracker {
             }
             return;
         }
-        // Internal fx `.out` plumbing must always sit at unity — any
-        // restored or foreign volume multiplies through the chain.
+        // Internal fx plumbing (`.in`/`.out`) must always sit at
+        // unity — any restored or foreign volume multiplies through
+        // the chain.
         if self.fx_plumbing.contains(&id) {
             let over = state
                 .channel_volumes
@@ -81,15 +82,28 @@ impl Tracker {
             return;
         };
         let mut changed = false;
+        let mut normalize = None;
 
         if let Some(volumes) = state.channel_volumes {
+            // channelVolumes are LINEAR; `volume` is the cubic
+            // master (same convention as pavucontrol/wpctl/the
+            // taskbar) — display the cbrt of the channel average.
+            let cubic = (volumes.iter().sum::<f32>() / volumes.len().max(1) as f32).cbrt();
             if ep.channel_volumes != volumes {
-                // channelVolumes are LINEAR; `volume` is the cubic
-                // master (same convention as pavucontrol/wpctl/the
-                // taskbar) — display the cbrt of the channel average.
-                ep.volume = (volumes.iter().sum::<f32>() / volumes.len().max(1) as f32).cbrt();
+                ep.volume = cubic;
                 ep.channel_volumes = volumes;
                 changed = true;
+            }
+            // A scalar `volume` disagreeing with the channelVolumes
+            // cbrt means the node holds split state — some writers
+            // only update one field, and WirePlumber persists the
+            // mix, so the divergence resurfaces on every rebuild.
+            // Queue one consistent write below (after the endpoint
+            // borrow ends); the follow-up event then converges.
+            if let Some(scalar) = state.volume {
+                if (scalar - cubic).abs() > 0.01 {
+                    normalize = Some(cubic);
+                }
             }
         } else if let Some(volume) = state.volume {
             // Scalar `volume` is only a fallback for nodes that expose no
@@ -111,6 +125,11 @@ impl Tracker {
             let _ = self
                 .event_tx
                 .send(BackendEvent::EndpointChanged(ep.clone()));
+        }
+        // Endpoint borrow has ended — heal the split Props state with
+        // one consistent write (node and WP's restore record converge).
+        if let Some(cubic) = normalize {
+            self.set_volume(id, cubic);
         }
     }
 

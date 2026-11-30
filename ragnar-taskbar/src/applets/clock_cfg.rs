@@ -61,10 +61,7 @@ thread_local! {
 /// Current values for the per-tick repaint — one call instead of
 /// four thread_local trips.
 pub fn label_style() -> (Option<String>, Weight) {
-    (
-        COLOR.with(|c| c.borrow().clone()),
-        WEIGHT.with(|c| c.get()),
-    )
+    (COLOR.with(|c| c.borrow().clone()), WEIGHT.with(|c| c.get()))
 }
 
 /// Weekday prefix fragment for strftime ("%a "/"%A " or empty).

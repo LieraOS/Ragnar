@@ -192,7 +192,7 @@ fn content(icon_size: i32) -> gtk4::Widget {
                 let mut i = 0;
                 while let Some(row) = res.row_at_index(i) {
                     let vis = unsafe { row.data::<gio::AppInfo>("app") }
-                        .map(|a| unsafe { a.as_ref() }.name().to_lowercase().contains(&q))
+                        .map(|a| app_matches(unsafe { a.as_ref() }, &q))
                         .unwrap_or(false);
                     row.set_visible(vis);
                     i += 1;
@@ -231,6 +231,23 @@ fn all_apps(cats: &[(String, String, Vec<gio::AppInfo>)]) -> Vec<gio::AppInfo> {
     let mut v: Vec<gio::AppInfo> = cats.iter().flat_map(|(_, _, a)| a.clone()).collect();
     v.sort_by_key(|a| a.name().to_lowercase());
     v
+}
+
+/// Search match: display name, generic name, or any keyword. Ragnar
+/// apps carry their codename (valkyrie, heimdall, skald, ...) in
+/// `Keywords`, so renamed entries stay findable under both names.
+fn app_matches(app: &gio::AppInfo, q: &str) -> bool {
+    if app.name().to_lowercase().contains(q) {
+        return true;
+    }
+    app.clone()
+        .downcast::<gio::DesktopAppInfo>()
+        .map(|d| {
+            d.keywords().iter().any(|k| k.to_lowercase().contains(q))
+                || d.generic_name()
+                    .is_some_and(|g| g.to_lowercase().contains(q))
+        })
+        .unwrap_or(false)
 }
 
 /// One stack page: scrollable list of app rows for a category.

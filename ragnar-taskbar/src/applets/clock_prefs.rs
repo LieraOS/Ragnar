@@ -5,9 +5,9 @@
 // touch the system clock, so this block deliberately lives apart
 // from the timedatectl-backed settings: changing them applies
 // live through clock_cfg and never asks for a password.
-use gtk4::prelude::*;
 use crate::applets::clock_cfg as cfg;
 use crate::i18n::tr;
+use gtk4::prelude::*;
 
 /// Build the preferences grid — callers append it to the dialog
 /// below the system-time controls.
@@ -67,9 +67,8 @@ pub fn section() -> gtk4::Widget {
     // Label colour — custom colour helps readability when the bar
     // is transparent over a light wallpaper; "Standard" restores
     // the theme colour.
-    let colour = gtk4::ColorDialogButton::new(Some(
-        gtk4::ColorDialog::builder().with_alpha(false).build(),
-    ));
+    let colour =
+        gtk4::ColorDialogButton::new(Some(gtk4::ColorDialog::builder().with_alpha(false).build()));
     if let Some(hex) = cfg::color_saved() {
         if let Ok(c) = gtk4::gdk::RGBA::parse(&hex) {
             colour.set_rgba(&c);
