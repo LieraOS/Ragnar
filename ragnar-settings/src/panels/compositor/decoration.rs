@@ -31,12 +31,12 @@ const LAYOUTS: &[(&str, &str, &str)] = &[
     (
         "icon:iconify,max,close",
         "icon:minimize,maximize,close",
-        msgid("Icon left, minimize, maximize, close"),
+        msgid("Buttons right: minimize, maximize, close"),
     ),
     (
         "icon:iconify,close",
         "icon:minimize,close",
-        msgid("Icon left, minimize, close"),
+        msgid("Buttons right: only minimize and close"),
     ),
     (
         "menu,iconify,max,close:",

@@ -1966,12 +1966,12 @@ msgid "App-drawn"
 msgstr "Von der App gezeichnet"
 
 #: src/panels/compositor/decoration.rs:34
-msgid "Icon left, minimize, maximize, close"
-msgstr "Symbol links, minimieren, maximieren, schließen"
+msgid "Buttons right: minimize, maximize, close"
+msgstr "Schaltflächen rechts: Minimieren, Maximieren, Schließen"
 
 #: src/panels/compositor/decoration.rs:39
-msgid "Icon left, minimize, close"
-msgstr "Symbol links, minimieren, schließen"
+msgid "Buttons right: only minimize and close"
+msgstr "Schaltflächen rechts: nur Minimieren und Schließen"
 
 #: src/panels/compositor/decoration.rs:44
 msgid "All buttons on the left"
