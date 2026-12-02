@@ -71,6 +71,16 @@ pub fn wlan_soft_blocked() -> bool {
         .any(|s| s.kind == "wlan" && s.soft)
 }
 
+/// Whether any wlan switch is currently hard-blocked — those are
+/// physical/firmware switches no software can lift, so the UI must
+/// say "use the hardware switch" instead of pretending the toggle
+/// failed.
+pub fn wlan_hard_blocked() -> bool {
+    enumerate(Path::new(RFKILL_ROOT))
+        .into_iter()
+        .any(|s| s.kind == "wlan" && s.hard)
+}
+
 /// Soft-block or unblock all wlan radios (`rfkill block|unblock
 /// wifi`) through the privileged helper. Hard-blocked radios ignore
 /// this by definition — the kernel owns those.

@@ -76,7 +76,10 @@ fn status() -> VerbResult {
                     }
                 }
             }
-            println!("wg|{name}|{state}|{}|{rx}|{tx}", enabled(&format!("wg-quick@{name}")));
+            println!(
+                "wg|{name}|{state}|{}|{rx}|{tx}",
+                enabled(&format!("wg-quick@{name}"))
+            );
         }
     }
     if let Ok(rd) = fs::read_dir("/etc/openvpn/client") {
@@ -155,7 +158,13 @@ fn up_down(action: &str, args: &[String]) -> VerbResult {
     if kind == "wg" {
         exec_run("wg-quick", &[action, name])
     } else {
-        exec_run("systemctl", &[if action == "up" { "start" } else { "stop" }, &format!("openvpn-client@{name}")])
+        exec_run(
+            "systemctl",
+            &[
+                if action == "up" { "start" } else { "stop" },
+                &format!("openvpn-client@{name}"),
+            ],
+        )
     }
 }
 

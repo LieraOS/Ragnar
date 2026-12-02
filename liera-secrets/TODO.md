@@ -7,6 +7,7 @@
 - [ ] `Valkyrie`: WebDAV-Orte mit Credentials von hier
 - [ ] Paketierung als .deb (lib + CLI)
 - [ ] Fallback-Verhalten definieren, wenn kein Secret-Service-Daemon läuft (z. B. KeePassXC statt gnome-keyring)
+- [ ] Passwort-Tresor-UI: grafischer Frontend-Dialog zum Verwalten von Einträgen (KeePass-Äquivalent) auf dieser API — kommt später
 
 ## English
 
@@ -15,3 +16,4 @@
 - [ ] `Valkyrie`: WebDAV locations using credentials from here
 - [ ] Package as .deb (lib + CLI)
 - [ ] Define fallback behaviour when no Secret Service daemon is running (e.g. KeePassXC instead of gnome-keyring)
+- [ ] Password vault UI: graphical frontend dialog for managing entries (KeePass equivalent) on top of this API — deferred for later

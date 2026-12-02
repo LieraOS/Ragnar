@@ -113,13 +113,17 @@ fn run_json<T: for<'de> Deserialize<'de>>(args: &[&str]) -> Result<Vec<T>> {
     serde_json::from_slice(&output.stdout).context("failed to parse `ip -json` output")
 }
 
-/// sysfs numeric leaf under /sys/class/net/<iface>/.
+/// sysfs numeric leaf under /sys/class/net/<iface>/. Most leaves are
+/// decimal, but `flags` is printed hex with a `0x` prefix — parsing it
+/// as decimal fails and produced the always-false admin_up that showed
+/// every interface as switched off.
 fn sysfs_num(iface: &str, leaf: &str) -> Option<u64> {
-    std::fs::read_to_string(format!("/sys/class/net/{iface}/{leaf}"))
-        .ok()?
-        .trim()
-        .parse()
-        .ok()
+    let text = std::fs::read_to_string(format!("/sys/class/net/{iface}/{leaf}")).ok()?;
+    let text = text.trim();
+    if let Some(hex) = text.strip_prefix("0x") {
+        return u64::from_str_radix(hex, 16).ok();
+    }
+    text.parse().ok()
 }
 
 /// Kernel driver name via the /sys/class/net/<iface>/device/driver link.

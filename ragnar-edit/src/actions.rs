@@ -21,10 +21,32 @@ use crate::settings::Settings;
 use crate::settingsdlg;
 use crate::tabs::{self, Tabs};
 
+/// Saves the buffer to `path` and forces the data onto the physical
+/// medium before reporting success. Plain `std::fs::write` only
+/// reaches the kernel page cache — exfat/vfat sticks are mounted
+/// without write-through guarantees, so the dirty pages can linger
+/// in RAM for half a minute or more. Pulling the stick in that
+/// window loses the "saved" document entirely. A document save is a
+/// durability contract with the user: when the editor says it is
+/// saved, unplugging the stick must never lose it.
 pub fn save_editor(ed: &Rc<editor::Editor>, path: &std::path::Path) -> std::io::Result<()> {
+    use std::io::Write as _;
     let buf = ed.view.buffer();
     let (s, e) = buf.bounds();
-    std::fs::write(path, buf.text(&s, &e, true).as_bytes())
+    let mut f = std::fs::File::create(path)?;
+    f.write_all(buf.text(&s, &e, true).as_bytes())?;
+    // fsync the file payload — cheap for documents, and exactly what
+    // distinguishes "written" from "durable".
+    f.sync_all()?;
+    // A brand-new file is only durable once its directory entry is —
+    // fsync the parent as well. Exotic filesystems that reject a
+    // directory fsync must not fail the save itself.
+    if let Some(parent) = path.parent() {
+        if let Ok(dir) = std::fs::File::open(parent) {
+            let _ = dir.sync_all();
+        }
+    }
+    Ok(())
 }
 
 pub fn wire_actions(

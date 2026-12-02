@@ -18,6 +18,7 @@ use gtk4::{gio, glib, Box, ListBox, Orientation};
 use std::process::Command;
 
 use super::common;
+use super::timeout_opts::opts_covering;
 
 /// Build the panel.
 pub fn build() -> gtk4::Widget {
@@ -310,7 +311,8 @@ fn choice_row(title: &str, schema: &str, key: &str, opts: &[(i64, &str)]) -> gtk
         );
     };
     let cur = s.uint(key) as i64;
-    let dd = gtk4::DropDown::from_strings(&opts.iter().map(|o| o.1).collect::<Vec<_>>());
+    let opts = opts_covering(opts, cur);
+    let dd = gtk4::DropDown::from_strings(&opts.iter().map(|o| o.1.as_str()).collect::<Vec<_>>());
     if let Some(i) = opts.iter().position(|o| o.0 == cur) {
         dd.set_selected(i as u32);
     }
@@ -358,13 +360,16 @@ fn suspend_row(title: &str, rail: &str) -> Option<gtk4::ListBoxRow> {
     } else {
         0
     };
-    let dd = gtk4::DropDown::from_strings(&OPTS.iter().map(|o| o.1).collect::<Vec<_>>());
-    if let Some(i) = OPTS.iter().position(|o| o.0 == cur) {
+    // Mirror the true value — see opts_covering for why the canned
+    // list alone is not enough (schema default 1200s is unlisted).
+    let opts = opts_covering(OPTS, cur);
+    let dd = gtk4::DropDown::from_strings(&opts.iter().map(|o| o.1.as_str()).collect::<Vec<_>>());
+    if let Some(i) = opts.iter().position(|o| o.0 == cur) {
         dd.set_selected(i as u32);
     }
     dd.set_valign(gtk4::Align::Center);
     dd.connect_selected_notify(move |d| {
-        let Some(v) = OPTS.get(d.selected() as usize).map(|o| o.0) else {
+        let Some(v) = opts.get(d.selected() as usize).map(|o| o.0) else {
             return;
         };
         let s = gio::Settings::new(schema);

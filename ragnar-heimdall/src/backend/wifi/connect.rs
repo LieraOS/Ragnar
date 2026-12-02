@@ -13,8 +13,8 @@ use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::{OwnedObjectPath, Str};
 
 use super::{
-    agent, device_path, ensure_powered, ordered_networks, rfkill_check, station_proxy, system_conn,
-    WifiNetwork, KNOWN_NETWORK_IFACE, NETWORK_IFACE, SERVICE,
+    agent, device_path, ensure_powered, ordered_networks, regdom, rfkill_check, station_proxy,
+    system_conn, WifiNetwork, KNOWN_NETWORK_IFACE, NETWORK_IFACE, SERVICE,
 };
 
 /// Maximum time to wait for iwd to finish associating after
@@ -84,7 +84,9 @@ pub fn connect(iface: &str, net: &WifiNetwork, password: Option<&str>) -> Result
     agent::register_agent(&conn, passphrase.map(str::to_owned))?;
     let result = do_connect(&station, &net_proxy, &net.ssid);
     agent::unregister_agent(&conn);
-    result?;
+    if let Err(err) = result {
+        return Err(regdom_augment(err, net));
+    }
 
     // After a successful join iwd writes the profile itself — check
     // it actually happened so the UI can warn when persistence failed.
@@ -142,6 +144,17 @@ fn do_connect(station: &Proxy<'_>, net_proxy: &Proxy<'_>, ssid: &str) -> Result<
             "wifi connect to '{ssid}' timed out (iwd stayed '{state}')"
         );
         std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
+/// Attach the regulatory-domain explanation to a connect failure
+/// when the target band is transmit-restricted — the failure text
+/// reaches the user verbatim, so the difference between "wrong
+/// password" and "physically impossible channel" must be in it.
+fn regdom_augment(err: anyhow::Error, net: &WifiNetwork) -> anyhow::Error {
+    match regdom::connect_hint(net.frequency_mhz) {
+        Some(hint) => err.context(hint),
+        None => err,
     }
 }
 

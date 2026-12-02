@@ -95,7 +95,9 @@ pub fn networkd(args: &[String]) -> VerbResult {
     let _ = fs::create_dir_all("/etc/systemd/network");
     let conf = format!("/etc/systemd/network/10-ragnar-heimdall-{iface}.network");
     // Stale 60- files never won against the 50- catch-all — clean up.
-    let _ = fs::remove_file(format!("/etc/systemd/network/60-ragnar-heimdall-{iface}.network"));
+    let _ = fs::remove_file(format!(
+        "/etc/systemd/network/60-ragnar-heimdall-{iface}.network"
+    ));
     let body = match mode {
         "dhcp" => format!("[Match]\nName={iface}\n\n[Network]\nDHCP=yes\nIPv6AcceptRA=yes\n"),
         "static" => {

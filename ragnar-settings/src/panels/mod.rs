@@ -30,6 +30,7 @@ pub mod rcxml;
 pub mod shortcuts;
 pub mod sounds;
 pub mod storage;
+pub mod timeout_opts;
 pub mod updates;
 pub mod users;
 pub mod windowrules;

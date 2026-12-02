@@ -31,7 +31,7 @@ pub use netlink::{
     add_virtual, del_virtual, set_dhcp, set_dns, set_ipv6, set_link, set_master, set_mtu,
     set_route_metric, set_static, BOND_MODES,
 };
-pub use rfkill::{set_wlan_blocked, wlan_soft_blocked};
+pub use rfkill::{set_wlan_blocked, wlan_hard_blocked, wlan_soft_blocked};
 pub use routing::{
     add_route as route_add, delete_route as route_delete, routes, rules, Route, Rule,
 };

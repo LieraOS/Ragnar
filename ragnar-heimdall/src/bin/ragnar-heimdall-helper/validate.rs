@@ -34,12 +34,8 @@ pub fn metric(s: &str) -> bool {
 /// Strict dotted-quad IPv4 — each octet parses as u8.
 pub fn ipv4(s: &str) -> bool {
     let mut parts = s.split('.');
-    (0..4).all(|_| {
-        parts
-            .next()
-            .and_then(|p| p.parse::<u8>().ok())
-            .is_some()
-    }) && parts.next().is_none()
+    (0..4).all(|_| parts.next().and_then(|p| p.parse::<u8>().ok()).is_some())
+        && parts.next().is_none()
 }
 
 /// CIDR `a.b.c.d/p` — valid v4 plus prefix 0..=32.

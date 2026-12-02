@@ -21,6 +21,13 @@ use super::{
 /// finishes.
 const SCAN_TIMEOUT: Duration = Duration::from_secs(45);
 
+/// How often an empty scan is retried in total — see `scan`.
+const SCAN_ROUNDS: usize = 3;
+
+/// Pause between scan rounds: lets radio firmware finish powering up
+/// and gives beacons on passive channels another airtime window.
+const SCAN_RETRY_GAP: Duration = Duration::from_millis(1500);
+
 /// Scan `iface` and return the strongest BSS per SSID, sorted by
 /// signal strength. Blocks the calling thread — run it off the UI.
 pub fn scan(iface: &str) -> Result<Vec<WifiNetwork>> {
@@ -30,23 +37,51 @@ pub fn scan(iface: &str) -> Result<Vec<WifiNetwork>> {
     // first instead of surfacing an empty network list.
     ensure_powered(&conn, dev_path.as_str())?;
     let station = station_proxy(&conn, dev_path.as_str())?;
-    trigger_scan(&station)?;
-    // Diagnostics carry per-BSS detail; if that interface is absent
-    // or errors, the ordered-network list still shows the networks.
-    // When both fail the user must see BOTH reasons — surfacing only
-    // the fallback error hides the root cause (as happened on the
-    // live ISO, where only the fallback's signature bug was visible).
-    match collect_diagnostics(&conn, &dev_path) {
-        Ok(nets) => Ok(nets),
-        Err(diag_err) => {
-            tracing::warn!(
-                "diagnostic scan failed ({diag_err:#}), falling back to ordered networks"
-            );
-            collect_ordered(&conn, &dev_path).map_err(|ord_err| {
-                anyhow::anyhow!("{ord_err:#} (diagnostics also failed: {diag_err:#})")
-            })
+    // Retry empty scans a bounded number of times instead of handing
+    // the user an empty list after the first pass. Two physical
+    // effects make first scans legitimately empty: the radio firmware
+    // is still initializing right after power-on, and passive-scan
+    // channels (all of 5 GHz DFS, even in a fully configured
+    // regulatory domain) cannot be probed actively — the card must
+    // catch a beacon, which a single dwell easily misses. Neither is
+    // a bug, but both read as "press scan repeatedly" to the user.
+    // Bounded so a genuinely silent area does not spin forever.
+    let mut last_err = None;
+    for round in 0..SCAN_ROUNDS {
+        trigger_scan(&station)?;
+        // Diagnostics carry per-BSS detail; if that interface is
+        // absent or errors, the ordered-network list still shows the
+        // networks. When both fail the user must see BOTH reasons —
+        // surfacing only the fallback error hides the root cause (as
+        // happened on the live ISO, where only the fallback's
+        // signature bug was visible).
+        match collect_diagnostics(&conn, &dev_path) {
+            Ok(nets) => {
+                if !nets.is_empty() || round + 1 == SCAN_ROUNDS {
+                    return Ok(nets);
+                }
+            }
+            Err(diag_err) => {
+                tracing::warn!(
+                    "diagnostic scan failed ({diag_err:#}), falling back to ordered networks"
+                );
+                match collect_ordered(&conn, &dev_path) {
+                    Ok(nets) => {
+                        if !nets.is_empty() || round + 1 == SCAN_ROUNDS {
+                            return Ok(nets);
+                        }
+                    }
+                    Err(ord_err) => {
+                        last_err = Some(anyhow::anyhow!(
+                            "{ord_err:#} (diagnostics also failed: {diag_err:#})"
+                        ));
+                    }
+                }
+            }
         }
+        std::thread::sleep(SCAN_RETRY_GAP);
     }
+    Err(last_err.unwrap_or_else(|| anyhow::anyhow!("wifi scan failed")))
 }
 
 /// Kick a scan and wait until `Scanning` clears. `net.connman.iwd.Busy`
@@ -61,9 +96,23 @@ pub(super) fn trigger_scan(station: &Proxy<'_>) -> Result<()> {
         }
     }
     let deadline = Instant::now() + SCAN_TIMEOUT;
+    // `Scan` returns when the trigger is accepted, not when the scan
+    // is running — the Scanning property flips a beat later. Reading
+    // results as soon as `!scanning` therefore raced the scan start:
+    // the very first poll often saw Scanning=false before iwd had
+    // even begun, reported instant success and surfaced the stale
+    // (empty) list — which is why users had to press scan repeatedly
+    // until the still-running first scan had filled the results.
+    // Completion is only accepted after Scanning=true was observed
+    // at least once; a short grace covers scans that finish before
+    // the first poll (their results are fresh anyway).
+    let mut saw_scanning = false;
+    let grace_deadline = Instant::now() + Duration::from_secs(3);
     loop {
         let scanning: bool = station.get_property("Scanning").unwrap_or(false);
-        if !scanning {
+        if scanning {
+            saw_scanning = true;
+        } else if saw_scanning || Instant::now() >= grace_deadline {
             return Ok(());
         }
         anyhow::ensure!(Instant::now() < deadline, "wifi scan timed out");

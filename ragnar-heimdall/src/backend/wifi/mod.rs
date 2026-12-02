@@ -10,6 +10,7 @@
 mod agent;
 mod connect;
 mod profile;
+mod regdom;
 mod scan;
 
 pub use connect::{connect, disconnect, forget, is_known, ConnectOutcome};

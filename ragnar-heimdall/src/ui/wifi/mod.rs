@@ -47,6 +47,10 @@ struct Section {
     connected: RefCell<Option<String>>,
     /// Transient error/info banner shown under the scan row.
     notice: RefCell<Option<String>>,
+    /// Guard distinguishing user flips of the radio switch from the
+    /// programmatic re-sync after a toggle — without it the re-sync
+    /// would retrigger the handler in a loop.
+    power_sync: Cell<bool>,
 }
 
 /// Build the Wi-Fi section for the first wireless adapter, if any.
@@ -72,6 +76,7 @@ pub fn section() -> Option<PreferencesGroup> {
         connecting: RefCell::new(None),
         connected: RefCell::new(None),
         notice: RefCell::new(None),
+        power_sync: Cell::new(false),
     });
     // Radio power switch stays pinned at the top of the group — it
     // is not part of the re-rendered row set, so it survives every
@@ -79,15 +84,63 @@ pub fn section() -> Option<PreferencesGroup> {
     let power = adw::SwitchRow::builder()
         .title(gettextrs::gettext("Wi-Fi radio"))
         .subtitle(gettextrs::gettext("Switches the wireless card on or off."))
-        .active(!backend::wlan_soft_blocked())
+        .active(!backend::wlan_soft_blocked() && !backend::wlan_hard_blocked())
         .build();
     {
         let power = power.clone();
+        let ui_toggle = Rc::clone(&ui);
         power.connect_active_notify(move |sw| {
-            let blocked = !sw.is_active();
+            // Programmatic re-syncs flip the switch as well — those
+            // carry no user intent and must not retrigger the toggle.
+            if ui_toggle.power_sync.get() {
+                return;
+            }
+            let want_blocked = !sw.is_active();
+            let (tx, rx) = mpsc::channel();
             std::thread::spawn(move || {
-                if let Err(err) = backend::set_wlan_blocked(blocked) {
-                    tracing::warn!("rfkill toggle failed: {err:#}");
+                let op = backend::set_wlan_blocked(want_blocked);
+                // Re-read the truth afterwards: a hard-blocked radio
+                // ignores the soft unblock even when the command
+                // itself exits successfully — the kernel owns those.
+                let soft = backend::wlan_soft_blocked();
+                let hard = backend::wlan_hard_blocked();
+                let _ = tx.send((op, soft, hard, want_blocked));
+            });
+            let ui_poll = Rc::clone(&ui_toggle);
+            let sw = sw.clone();
+            gtk4::glib::timeout_add_local(Duration::from_millis(POLL_MS), move || {
+                match rx.try_recv() {
+                    Ok((op, soft, hard, want_blocked)) => {
+                        // Sync the switch back to reality, guarding
+                        // against recursion into this very handler.
+                        ui_poll.power_sync.set(true);
+                        sw.set_active(!soft && !hard);
+                        ui_poll.power_sync.set(false);
+                        if let Err(err) = op {
+                            tracing::warn!("rfkill toggle failed: {err:#}");
+                            *ui_poll.notice.borrow_mut() = Some(format!(
+                                "{}: {err:#}",
+                                gettextrs::gettext("Could not switch the radio")
+                            ));
+                        } else if !want_blocked && (soft || hard) {
+                            // The user asked for ON but the radio is
+                            // still blocked — the reason decides the
+                            // message.
+                            *ui_poll.notice.borrow_mut() = Some(if hard {
+                                gettextrs::gettext(
+                                    "The radio is switched off by a hardware switch or key — software cannot turn it on.",
+                                )
+                            } else {
+                                gettextrs::gettext(
+                                    "The radio stayed off — the unblock was not applied.",
+                                )
+                            });
+                        }
+                        render(&ui_poll);
+                        gtk4::glib::ControlFlow::Break
+                    }
+                    Err(mpsc::TryRecvError::Empty) => gtk4::glib::ControlFlow::Continue,
+                    Err(mpsc::TryRecvError::Disconnected) => gtk4::glib::ControlFlow::Break,
                 }
             });
         });

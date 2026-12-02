@@ -50,12 +50,7 @@ pub fn ip(args: &[String]) -> VerbResult {
     }
     match rest.get(1).map(String::as_str) {
         Some("add" | "del" | "replace") => {}
-        other => {
-            return reject(&format!(
-                "ip route {} not allowed",
-                other.unwrap_or("")
-            ))
-        }
+        other => return reject(&format!("ip route {} not allowed", other.unwrap_or(""))),
     }
     argv.push("route");
     argv.extend(rest[1..].iter().map(String::as_str));
@@ -155,7 +150,10 @@ pub fn linkadd(args: &[String]) -> VerbResult {
                 return reject("linkadd vlan: missing id or parent");
             };
             let vid_ok = validate::digits(id)
-                && id.parse::<u32>().map(|v| (1..=4094).contains(&v)).unwrap_or(false);
+                && id
+                    .parse::<u32>()
+                    .map(|v| (1..=4094).contains(&v))
+                    .unwrap_or(false);
             if !vid_ok {
                 return reject("vlan id out of range");
             }
@@ -164,7 +162,9 @@ pub fn linkadd(args: &[String]) -> VerbResult {
             }
             run(
                 "ip",
-                &["link", "add", "name", name, "type", "vlan", "id", id, "dev", parent],
+                &[
+                    "link", "add", "name", name, "type", "vlan", "id", id, "dev", parent,
+                ],
             )
         }
         other => reject(&format!("linkadd {other} not allowed")),

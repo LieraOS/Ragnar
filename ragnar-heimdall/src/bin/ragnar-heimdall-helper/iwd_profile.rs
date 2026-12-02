@@ -19,19 +19,17 @@ pub fn run(args: &[String]) -> VerbResult {
         return reject("iwd-profile: no action");
     };
     match action {
-        "list" => {
-            match fs::read_dir(IWD_DIR) {
-                Ok(rd) => {
-                    for e in rd.flatten() {
-                        if let Some(name) = e.file_name().to_str() {
-                            println!("{name}");
-                        }
+        "list" => match fs::read_dir(IWD_DIR) {
+            Ok(rd) => {
+                for e in rd.flatten() {
+                    if let Some(name) = e.file_name().to_str() {
+                        println!("{name}");
                     }
-                    Ok(0)
                 }
-                Err(_) => Ok(0),
+                Ok(0)
             }
-        }
+            Err(_) => Ok(0),
+        },
         "read" => {
             let name = args.get(1).map(String::as_str).unwrap_or("");
             if !validate::iwd_file(name) {

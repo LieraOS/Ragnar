@@ -847,3 +847,24 @@ msgstr "Passwort (inner)"
 
 msgid "CA certificate (optional path)"
 msgstr "CA-Zertifikat (optionaler Pfad)"
+
+msgid "Off"
+msgstr "Ausgeschaltet"
+
+msgid "Not connected"
+msgstr "Nicht verbunden"
+
+msgid "Cable connected"
+msgstr "Kabel verbunden"
+
+msgid "No cable"
+msgstr "Kein Kabel"
+
+msgid "Could not switch the radio"
+msgstr "Funkmodul konnte nicht geschaltet werden"
+
+msgid "The radio is switched off by a hardware switch or key — software cannot turn it on."
+msgstr "Das Funkmodul ist per Hardware-Schalter oder Taste ausgeschaltet — Software kann es nicht einschalten."
+
+msgid "The radio stayed off — the unblock was not applied."
+msgstr "Das Funkmodul blieb aus — die Entsperrung wurde nicht übernommen."

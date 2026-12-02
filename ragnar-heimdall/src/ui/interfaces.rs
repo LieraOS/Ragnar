@@ -260,11 +260,13 @@ fn update_row(row: &mut IfaceRow, iface: &NetworkInterface) {
 fn link_switch(iface: &NetworkInterface) -> gtk4::Widget {
     let sw = adw::SwitchRow::builder()
         .title(gettextrs::gettext("Interface enabled"))
-        .subtitle(if iface.admin_up && !iface.carrier {
-            gettextrs::gettext("Enabled — waiting for cable")
-        } else {
-            String::new()
-        })
+        .subtitle(
+            if iface.admin_up && !iface.carrier && iface.kind == LinkKind::Ethernet {
+                gettextrs::gettext("Enabled — waiting for cable")
+            } else {
+                String::new()
+            },
+        )
         .active(iface.admin_up)
         .build();
     let name = iface.name.clone();
@@ -336,14 +338,58 @@ fn metric_combo(iface: &NetworkInterface) -> gtk4::Widget {
     combo.upcast()
 }
 
-/// `"Ethernet · Up"`-style summary for the row subtitle.
+/// `"Wi-Fi · Connected · 192.168.1.10"`-style summary for the row
+/// subtitle. Three concepts are kept strictly apart — the kernel
+/// operstate alone conflates them (a wifi card that is on but not
+/// yet associated reports `down`, which read as "the card is dead"):
+///
+/// 1. administrative state: an interface switched off says exactly
+///    that, regardless of what is or is not plugged in;
+/// 2. link: cable presence for wired kinds, association for wifi —
+///    both are the kernel carrier, never the operstate;
+/// 3. the first IPv4 address, when one exists — the piece of
+///    information a user actually opens this page for.
+///
+/// Virtual links and tunnels keep the operstate fallback: carrier
+/// semantics vary there and the coarse state is good enough.
 fn summary(iface: &NetworkInterface) -> String {
-    let state = match iface.state {
-        LinkState::Up => gettextrs::gettext("Up"),
-        LinkState::Down => gettextrs::gettext("Down"),
-        LinkState::Unknown => gettextrs::gettext("Unknown"),
+    let kind = kind_label(iface.kind);
+    if !iface.admin_up && !matches!(iface.kind, LinkKind::Loopback) {
+        return format!("{} · {}", kind, gettextrs::gettext("Off"));
+    }
+    let link = match iface.kind {
+        LinkKind::Wifi => {
+            if iface.carrier {
+                gettextrs::gettext("Connected")
+            } else {
+                gettextrs::gettext("Not connected")
+            }
+        }
+        LinkKind::Ethernet => {
+            if iface.carrier {
+                gettextrs::gettext("Cable connected")
+            } else {
+                gettextrs::gettext("No cable")
+            }
+        }
+        _ => match iface.state {
+            LinkState::Up => gettextrs::gettext("Up"),
+            LinkState::Down => gettextrs::gettext("Down"),
+            LinkState::Unknown => gettextrs::gettext("Unknown"),
+        },
     };
-    format!("{} · {state}", kind_label(iface.kind))
+    let ip = iface
+        .addresses
+        .iter()
+        .find(|a| a.contains('.'))
+        .or_else(|| iface.addresses.first());
+    match ip {
+        Some(addr) => {
+            let bare = addr.split('/').next().unwrap_or(addr);
+            format!("{kind} · {link} · {bare}")
+        }
+        None => format!("{kind} · {link}"),
+    }
 }
 
 /// Read-only detail row.

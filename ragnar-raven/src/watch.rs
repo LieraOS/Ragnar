@@ -200,7 +200,20 @@ fn set_updates(want: bool) {
 
 /// Run the apt simulation off the GTK loop and report on the main
 /// context — apt can take a second or two and must not stall cards.
+///
+/// Skipped entirely while the network monitor reports no
+/// connectivity: `apt-get -s` compares installed packages against
+/// whatever lists happen to sit in /var/lib/apt/lists, and offline
+/// those can never be refreshed — any count it produces is a stale
+/// artifact, not a checked fact. Live images carry build-date lists
+/// that drifted ahead of the installed set mid-build, so without
+/// this gate Raven would claim phantom updates forever on a machine
+/// that cannot even reach a mirror. The periodic timer re-arms the
+/// check on its own once connectivity appears.
 fn check_updates() {
+    if !gio::NetworkMonitor::default().is_network_available() {
+        return;
+    }
     std::thread::spawn(|| {
         let count = std::process::Command::new("apt-get")
             .args(["-s", "-o", "Debug::NoLocking=1", "dist-upgrade"])
