@@ -19,4 +19,5 @@ assets = [
     ["target/release/ragnar-automount", "usr/bin/ragnar-automount", "755"],
     ["data/org.lieraos.ragnar.Automount.desktop", "etc/xdg/autostart/", "644"],
     ["data/polkit-1/rules.d/60-ragnar-automount.rules", "etc/polkit-1/rules.d/60-ragnar-automount.rules", "644"],
+    ["data/org.lieraos.ragnar.automount.gschema.xml", "usr/share/glib-2.0/schemas/", "644"],
 ]
