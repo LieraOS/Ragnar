@@ -69,6 +69,19 @@ pub fn build(icon_size: i32, edge: &str) -> gtk4::Widget {
 /// The whole menu: search on top, categories + app stack in the
 /// middle, session strip at the bottom.
 fn content(icon_size: i32) -> gtk4::Widget {
+    // Insertion-highlight styling for favorite drag&drop: a colored
+    // edge line on the side the icon will land on.
+    let css = gtk4::CssProvider::new();
+    css.load_from_data(
+        ".drop-before { box-shadow: inset 0 3px 0 0 rgba(53,132,228,0.9); }         .drop-after  { box-shadow: inset 0 -3px 0 0 rgba(53,132,228,0.9); }",
+    );
+    if let Some(display) = gtk4::gdk::Display::default() {
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &css,
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
     let cfg = crate::menucfg::load();
     let layout = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     layout.set_size_request(460, 480);
@@ -133,6 +146,13 @@ fn content(icon_size: i32) -> gtk4::Widget {
     if !cfg.cat_order.is_empty() {
         let order = &cfg.cat_order;
         cats.sort_by_key(|(_, name, _)| order.iter().position(|o| o == name).unwrap_or(usize::MAX));
+    } else {
+        // Default order: alphabetical by the LOCALIZED label — the
+        // sort must follow the active language, not the hardcoded
+        // German msgids, or English users would get German ordering.
+        // "Alle Anwendungen" is not part of cats and stays pinned on
+        // top either way.
+        cats.sort_by_key(|(_, name, _)| crate::i18n::tr(name).to_lowercase());
     }
 
     // Favorites state early — every app row wires its right-click
@@ -237,6 +257,9 @@ fn content(icon_size: i32) -> gtk4::Widget {
     fav_scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
     fav_scroll.set_propagate_natural_width(true);
     fav_scroll.set_child(Some(&fav_col));
+    // Drops hitting the strip below/beside the icons append at the
+    // end — the buttons themselves handle precise positioning.
+    menu_fav::wire_end_target(&fav_scroll, &fav);
     let fav_wrap = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     fav_wrap.append(&fav_scroll);
     fav_wrap.append(&gtk4::Separator::new(gtk4::Orientation::Vertical));
@@ -384,6 +407,9 @@ fn app_row(
         });
     }
     row.add_controller(rclick);
+    // Drag source — pulling a row into the favorites column inserts
+    // it at the exact drop position there.
+    menu_fav::wire_drag_source(&row, &id);
     row.upcast()
 }
 

@@ -5,6 +5,7 @@
 // menu.ini ([favorites] list); the column rebuilds itself on every
 // change and hides entirely when nothing resolves.
 use gtk4::gio;
+use gtk4::glib;
 use gtk4::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -53,15 +54,50 @@ impl FavState {
             }
         }
         // Persist on top of a fresh load — only favorites change.
+        self.persist();
+    }
+
+    /// Whether the desktop id is currently a favorite.
+    pub fn contains(&self, id: &str) -> bool {
+        self.ids.borrow().iter().any(|x| x == id)
+    }
+
+    /// Persist the current order to menu.ini and redraw — the one
+    /// write path every mutation funnels through.
+    fn persist(&self) {
         let mut cfg = crate::menucfg::load();
         cfg.favorites = self.ids.borrow().clone();
         crate::menucfg::save(&cfg);
         self.refresh();
     }
 
-    /// Whether the desktop id is currently a favorite.
-    pub fn contains(&self, id: &str) -> bool {
-        self.ids.borrow().iter().any(|x| x == id)
+    /// Insert `dragged` before or after `target`. The dragged id is
+    /// removed first, so the target position is computed in the
+    /// shortened list — that keeps within-list moves and fresh drops
+    /// from the app list on exactly the same code path. Dropping an
+    /// id onto itself is a no-op.
+    pub fn insert_relative(&self, dragged: &str, target: &str, after: bool) {
+        if dragged == target {
+            return;
+        }
+        {
+            let mut v = self.ids.borrow_mut();
+            v.retain(|x| x != dragged);
+            let pos = v.iter().position(|x| x == target).unwrap_or(v.len());
+            v.insert(if after { pos + 1 } else { pos }, dragged.to_string());
+        }
+        self.persist();
+    }
+
+    /// Append `dragged` at the end of the list — the drop action for
+    /// the column background below the last icon.
+    pub fn insert_at_end(&self, dragged: &str) {
+        {
+            let mut v = self.ids.borrow_mut();
+            v.retain(|x| x != dragged);
+            v.push(dragged.to_string());
+        }
+        self.persist();
     }
 
     /// Refill the column; hide the whole strip when nothing resolves.
@@ -88,8 +124,40 @@ impl FavState {
     }
 }
 
+/// Attach a drag source offering the desktop id as a plain string —
+/// the single payload type every drop target in the menu accepts.
+/// Used by favorite buttons (reordering) and app rows alike, so a
+/// drag from the app list into the favorites works with no extra
+/// wiring at the source side.
+pub fn wire_drag_source<W: gtk4::prelude::IsA<gtk4::Widget>>(w: &W, id: &str) {
+    let src = gtk4::DragSource::new();
+    src.set_actions(gtk4::gdk::DragAction::COPY);
+    let id = id.to_string();
+    src.connect_prepare(move |_, _, _| Some(gtk4::gdk::ContentProvider::for_value(&id.to_value())));
+    w.add_controller(src);
+}
+
+/// Drop handling shared by every insertion target: read the dragged
+/// desktop id and hand it to `f` together with the drop coordinates.
+fn string_drop<W: gtk4::prelude::IsA<gtk4::Widget>>(w: &W, f: impl Fn(&str, f64, f64) + 'static) {
+    let target = gtk4::DropTarget::new(glib::types::Type::STRING, gtk4::gdk::DragAction::COPY);
+    target.connect_drop(move |_, value, x, y| {
+        if let Ok(id) = value.get::<String>() {
+            f(&id, x, y);
+            true
+        } else {
+            false
+        }
+    });
+    w.add_controller(target);
+}
+
 /// One icon-only favorite button — click launches, right-click
-/// offers the add/remove popover (remove, since it is a favorite).
+/// offers the add/remove popover (remove, since it is a favorite),
+/// dragging reorders. The button is also an insertion target: a
+/// drop in its upper half lands BEFORE it, lower half AFTER it; the
+/// matching edge highlight (drop-before/drop-after CSS classes,
+/// styled in menu.rs) tells the user where the icon will land.
 fn fav_button(app: &gio::AppInfo, icon_size: i32, fav: &FavState) -> gtk4::Widget {
     let icon = app
         .icon()
@@ -101,6 +169,7 @@ fn fav_button(app: &gio::AppInfo, icon_size: i32, fav: &FavState) -> gtk4::Widge
     b.set_child(Some(&icon));
     b.set_has_frame(false);
     b.set_tooltip_text(Some(&app.name()));
+    let id = app.id().map(|s| s.to_string()).unwrap_or_default();
     let info = app.clone();
     b.connect_clicked(move |_| {
         super::menu::spawn_app(&super::menu::launch_cmd(&info));
@@ -110,12 +179,65 @@ fn fav_button(app: &gio::AppInfo, icon_size: i32, fav: &FavState) -> gtk4::Widge
     click.set_button(gtk4::gdk::BUTTON_SECONDARY);
     {
         let b = b.clone();
-        let id = app.id().map(|s| s.to_string()).unwrap_or_default();
+        let id = id.clone();
         let fav = fav.clone();
         click.connect_released(move |_, _, _, _| fav_popover(&b.clone().upcast(), &id, &fav));
     }
     b.add_controller(click);
+
+    wire_drag_source(&b, &id);
+
+    // One drop target carrying both jobs — insertion on drop and
+    // edge highlight while hovering. Two DropTarget controllers on
+    // the same widget would fight over the same events, so the
+    // before/after halves logic lives here exactly once.
+    let target = gtk4::DropTarget::new(glib::types::Type::STRING, gtk4::gdk::DragAction::COPY);
+    {
+        let bc = b.clone();
+        target.connect_motion(move |_, _x, y| {
+            let half = f64::from(bc.height()) / 2.0;
+            if y >= half {
+                bc.add_css_class("drop-after");
+                bc.remove_css_class("drop-before");
+            } else {
+                bc.add_css_class("drop-before");
+                bc.remove_css_class("drop-after");
+            }
+            gtk4::gdk::DragAction::COPY
+        });
+    }
+    {
+        let bc = b.clone();
+        target.connect_leave(move |_| {
+            bc.remove_css_class("drop-before");
+            bc.remove_css_class("drop-after");
+        });
+    }
+    {
+        let (bc, target_id, fav) = (b.clone(), id.clone(), fav.clone());
+        target.connect_drop(move |_, value, _x, y| {
+            bc.remove_css_class("drop-before");
+            bc.remove_css_class("drop-after");
+            if let Ok(dragged) = value.get::<String>() {
+                let half = f64::from(bc.height()) / 2.0;
+                fav.insert_relative(&dragged, &target_id, y >= half);
+                true
+            } else {
+                false
+            }
+        });
+    }
+    b.add_controller(target);
+
     b.upcast()
+}
+
+/// Drop target for the favorites column background: dropping below
+/// or beside the icons appends at the end of the list. Attached to
+/// the scroll container so the whole strip height accepts drops.
+pub fn wire_end_target<W: gtk4::prelude::IsA<gtk4::Widget>>(w: &W, fav: &FavState) {
+    let fav = fav.clone();
+    string_drop(w, move |dragged, _x, _y| fav.insert_at_end(dragged));
 }
 
 /// Add/remove popover anchored to an app row or a fav button.

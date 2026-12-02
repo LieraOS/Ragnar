@@ -113,6 +113,7 @@ install_file "$ROOT/ragnar-display-svc/data/org.lieraos.ragnar.DisplayServices.d
 install_file "$ROOT/ragnar-automount/target/release/ragnar-automount" usr/bin/ragnar-automount 755
 install_file "$ROOT/ragnar-automount/data/org.lieraos.ragnar.Automount.desktop" etc/xdg/autostart/org.lieraos.ragnar.Automount.desktop 644
 install_file "$ROOT/ragnar-automount/data/polkit-1/rules.d/60-ragnar-automount.rules" etc/polkit-1/rules.d/60-ragnar-automount.rules 644
+install_file "$ROOT/ragnar-automount/data/org.lieraos.ragnar.automount.gschema.xml" usr/share/glib-2.0/schemas/org.lieraos.ragnar.automount.gschema.xml 644
 
 # ---------------- ragnar-brightness-helper ----------------
 install_file "$ROOT/ragnar-brightness-helper/target/release/ragnar-brightness-helper" usr/bin/ragnar-brightness-helper 755

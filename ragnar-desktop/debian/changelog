@@ -1,3 +1,16 @@
+ragnar-desktop (1.0-52) forky; urgency=medium
+
+  * ragnar-taskbar start menu: categories sort alphabetically by
+    their localized label (follows the active language) when no
+    user-defined order exists
+  * ragnar-taskbar favorites: drag & drop reordering inside the
+    strip with insertion indicator, plus dragging apps straight
+    from the app list onto a precise favorites position
+  * ragnar-core: the automount gsettings schema is finally staged —
+    the kill switch key exists on installed systems now
+
+ -- Devin <devin@lieraos.local>  Wed, 02 Dec 2026 16:13:00 +0100
+
 ragnar-desktop (1.0-51) forky; urgency=medium
 
   * ragnar-run-dialog: no longer closes when the pointer merely
