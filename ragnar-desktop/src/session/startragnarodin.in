@@ -14,6 +14,6 @@
 XDG_CURRENT_DESKTOP="Ragnar"
 XDG_SESSION_DESKTOP="Ragnar"
 export XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP
-RAGNAR_SESSION_COMPOSITOR="@bindir@/startodin ${1:-ragnar-desktop}"
+RAGNAR_SESSION_COMPOSITOR="@bindir@/startodin-compositor ${1:-ragnar-desktop}"
 export RAGNAR_SESSION_COMPOSITOR
 exec @bindir@/startragnarlabwc

@@ -1,6 +1,6 @@
 [package]
 name = "ragnar-taskbar"
-version = "0.3.12"
+version = "0.3.13"
 authors = ["Jörg Schröder", "LieraOS Project <projekt@lieraos.local>"]
 edition = "2021"
 description = "Ragnar taskbar — Wayland-native GTK4 panel for LieraOS"

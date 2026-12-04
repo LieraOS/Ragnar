@@ -9,6 +9,7 @@ pub mod clock_settings;
 pub mod cmd;
 pub mod menu;
 pub mod menu_fav;
+pub mod menu_fav_order;
 pub mod notify;
 pub mod preview;
 pub mod sensor;

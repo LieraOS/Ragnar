@@ -4,10 +4,11 @@
 // popover used by every app row in the menu. Membership lives in
 // menu.ini ([favorites] list); the column rebuilds itself on every
 // change and hides entirely when nothing resolves.
+use super::menu_fav_order::place_relative;
 use gtk4::gio;
 use gtk4::glib;
 use gtk4::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// Shared favorites state — cloned into every row/button handler.
@@ -18,6 +19,10 @@ pub struct FavState {
     all: Rc<Vec<gio::AppInfo>>,
     col: Rc<RefCell<Option<gtk4::Box>>>,
     wrap: Rc<RefCell<Option<gtk4::Widget>>>,
+    /// Set when the list changed but the column was not rebuilt yet.
+    /// The rebuild waits for the drag that caused the change to end —
+    /// destroying the widget that owns an active drag source crashes.
+    dirty: Rc<Cell<bool>>,
     icon_size: i32,
 }
 
@@ -30,6 +35,7 @@ impl FavState {
             all: Rc::new(all),
             col: Rc::new(RefCell::new(None)),
             wrap: Rc::new(RefCell::new(None)),
+            dirty: Rc::new(Cell::new(false)),
             icon_size,
         }
     }
@@ -55,6 +61,8 @@ impl FavState {
         }
         // Persist on top of a fresh load — only favorites change.
         self.persist();
+        self.dirty.set(true);
+        self.flush();
     }
 
     /// Whether the desktop id is currently a favorite.
@@ -62,13 +70,24 @@ impl FavState {
         self.ids.borrow().iter().any(|x| x == id)
     }
 
-    /// Persist the current order to menu.ini and redraw — the one
-    /// write path every mutation funnels through.
+    /// Persist the current order to menu.ini — the one write path
+    /// every mutation funnels through. Redrawing is a separate step
+    /// (`flush`) so it never happens inside a drag.
     fn persist(&self) {
         let mut cfg = crate::menucfg::load();
         cfg.favorites = self.ids.borrow().clone();
         crate::menucfg::save(&cfg);
-        self.refresh();
+    }
+
+    /// Rebuild the column on the next idle tick if the list changed.
+    /// Called from the drag source's `drag-end`, i.e. only after GTK
+    /// has finished the drag operation and released the widgets it
+    /// was using. Idle again so the rebuild runs outside the signal.
+    pub fn flush(&self) {
+        if self.dirty.replace(false) {
+            let fav = self.clone();
+            glib::idle_add_local_once(move || fav.refresh());
+        }
     }
 
     /// Insert `dragged` before or after `target`. The dragged id is
@@ -77,16 +96,9 @@ impl FavState {
     /// from the app list on exactly the same code path. Dropping an
     /// id onto itself is a no-op.
     pub fn insert_relative(&self, dragged: &str, target: &str, after: bool) {
-        if dragged == target {
-            return;
-        }
-        {
-            let mut v = self.ids.borrow_mut();
-            v.retain(|x| x != dragged);
-            let pos = v.iter().position(|x| x == target).unwrap_or(v.len());
-            v.insert(if after { pos + 1 } else { pos }, dragged.to_string());
-        }
+        place_relative(&mut self.ids.borrow_mut(), dragged, target, after);
         self.persist();
+        self.dirty.set(true);
     }
 
     /// Append `dragged` at the end of the list — the drop action for
@@ -98,6 +110,7 @@ impl FavState {
             v.push(dragged.to_string());
         }
         self.persist();
+        self.dirty.set(true);
     }
 
     /// Refill the column; hide the whole strip when nothing resolves.
@@ -129,11 +142,15 @@ impl FavState {
 /// Used by favorite buttons (reordering) and app rows alike, so a
 /// drag from the app list into the favorites works with no extra
 /// wiring at the source side.
-pub fn wire_drag_source<W: gtk4::prelude::IsA<gtk4::Widget>>(w: &W, id: &str) {
+pub fn wire_drag_source<W: gtk4::prelude::IsA<gtk4::Widget>>(w: &W, id: &str, fav: &FavState) {
     let src = gtk4::DragSource::new();
     src.set_actions(gtk4::gdk::DragAction::COPY);
     let id = id.to_string();
     src.connect_prepare(move |_, _, _| Some(gtk4::gdk::ContentProvider::for_value(&id.to_value())));
+    // The drag is over once drag-end fires — only now may the column
+    // that may contain this very source be rebuilt.
+    let fav = fav.clone();
+    src.connect_drag_end(move |_, _, _| fav.flush());
     w.add_controller(src);
 }
 
@@ -185,7 +202,7 @@ fn fav_button(app: &gio::AppInfo, icon_size: i32, fav: &FavState) -> gtk4::Widge
     }
     b.add_controller(click);
 
-    wire_drag_source(&b, &id);
+    wire_drag_source(&b, &id, fav);
 
     // One drop target carrying both jobs — insertion on drop and
     // edge highlight while hovering. Two DropTarget controllers on

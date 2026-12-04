@@ -409,7 +409,7 @@ fn app_row(
     row.add_controller(rclick);
     // Drag source — pulling a row into the favorites column inserts
     // it at the exact drop position there.
-    menu_fav::wire_drag_source(&row, &id);
+    menu_fav::wire_drag_source(&row, &id, fav);
     row.upcast()
 }
 

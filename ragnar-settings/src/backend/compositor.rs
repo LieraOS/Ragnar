@@ -64,7 +64,7 @@ pub enum Cap {
 /// file-backed editing still works on dev machines inside a Ragnar
 /// session where detection is only about capabilities, not paths.
 pub fn detect() -> Compositor {
-    if proc_running("ragnar-odin") || proc_running("odin") {
+    if proc_running("ragnar-odin") || proc_running("odin-compositor") {
         return Compositor::Ragnar;
     }
     if proc_running("labwc") || crate::panels::rcxml::rc_path().exists() {
