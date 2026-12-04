@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) Jörg Schröder
-// ragnar-calc — Ragnar calculator.
+// ragnar-calc — Ragnar calculator, GTK4 shell.
 //
-// GTK4 window with two layouts sharing one entry: the standard
-// grid (arithmetic, percent, square/root/reciprocal) plus a
-// scientific block that the "Erweitert" header toggle reveals.
-// Buttons only edit the entry text; evaluation happens through
-// parser::eval on "=" or Enter, so typed expressions and button
-// input behave identically.
+// One expression entry, three modes from the header dropdown:
+// Standard (the everyday pad), Erweitert (scientific block plus
+// the DEG/RAD switch), Programmierer (hex letters, bitwise
+// operators, a HEX/DEC/BIN base switch and a live conversion
+// row). Memory keys, a history popover, clipboard copy and full
+// keyboard control live here; the maths live in parser.rs.
 
+mod actions;
+mod curconv;
+mod currency;
+mod grids;
 mod i18n;
 mod parser;
 
+use actions::Ctx;
 use gtk4::prelude::*;
 use i18n::tr;
-use parser::AngleMode;
-use std::cell::Cell;
+use parser::{AngleMode, Base};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 fn main() {
@@ -25,66 +30,264 @@ fn main() {
         gtk4::gio::ApplicationFlags::FLAGS_NONE,
     );
     app.connect_activate(build_ui);
-    // Empty argv: nothing may be mistaken for a file to open.
     app.run_with_args(&[] as &[&str]);
 }
 
-/// What a button does to the entry when clicked.
-enum Key {
-    /// Append literal text (digits, operators, constants).
-    Insert(&'static str),
-    /// Wrap the whole entry: "name(entry)", or insert "name("
-    /// when the entry is empty.
-    Func(&'static str),
-    /// Empty the entry.
-    Clear,
-    /// Delete the last character.
-    Back,
-    /// Negate a numeric entry, or prefix "-(" for expressions.
-    Negate,
-    /// Evaluate the entry through the parser.
-    Eval,
-}
-
-/// Shared state handed to every button.
-struct Ctx {
-    entry: gtk4::Entry,
-    mode: Rc<Cell<AngleMode>>,
-}
-
 fn build_ui(app: &gtk4::Application) {
-    let mode = Rc::new(Cell::new(AngleMode::Degrees));
-
     let window = gtk4::ApplicationWindow::new(app);
     window.set_title(Some(&tr("Rechner")));
-    window.set_default_size(290, 400);
-    // resizable: the scientific block needs the window to grow;
-    // a fixed size would squeeze the standard keypad out of view.
-
-    let header = gtk4::HeaderBar::new();
-    let sci_toggle = gtk4::ToggleButton::with_label(&tr("Erweitert"));
-    let deg_toggle = gtk4::ToggleButton::with_label("DEG");
-    deg_toggle.set_active(true);
-    deg_toggle.set_visible(false);
-    header.pack_end(&sci_toggle);
-    header.pack_start(&deg_toggle);
-    window.set_titlebar(Some(&header));
+    window.set_default_size(300, 420);
 
     let entry = gtk4::Entry::new();
     entry.add_css_class("calc-display");
     gtk4::prelude::EditableExt::set_alignment(&entry, 1.0);
     entry.set_placeholder_text(Some("0"));
 
+    let conv = gtk4::Label::new(None);
+    conv.add_css_class("calc-conv");
+    conv.set_xalign(1.0);
+    conv.set_visible(false);
+
     let ctx = Rc::new(Ctx {
         entry: entry.clone(),
-        mode: mode.clone(),
+        angle: Rc::new(Cell::new(AngleMode::Degrees)),
+        base: Rc::new(Cell::new(Base::Dec)),
+        mem: Rc::new(Cell::new(0.0)),
+        has_mem: Rc::new(Cell::new(false)),
+        just_evaled: Rc::new(Cell::new(false)),
+        history: Rc::new(RefCell::new(actions::history_load())),
+        conv: conv.clone(),
+        refresh_history: Rc::new(RefCell::new(Box::new(|| {}) as Box<dyn Fn()>)),
     });
 
-    let sci = build_sci_grid(&ctx);
-    sci.set_visible(false);
-    let grids = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    grids.append(&sci);
-    grids.append(&build_std_grid(&ctx));
+    let std_pad = grids::build_std(&ctx);
+    let sci_pad = grids::build_sci(&ctx);
+    let prog_pad = grids::build_prog(&ctx);
+    sci_pad.grid.set_visible(false);
+    prog_pad.grid.set_visible(false);
+
+    let pads = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    pads.append(&sci_pad.grid);
+    pads.append(&prog_pad.grid);
+    pads.append(&std_pad.grid);
+
+    // Base switch — three latched buttons, visible only in the
+    // programmer mode. Switching re-reads the display in the old
+    // base and prints it in the new one.
+    let base_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+    base_row.set_visible(false);
+    let mut base_btns = Vec::new();
+    for (label, b) in [("HEX", Base::Hex), ("DEC", Base::Dec), ("BIN", Base::Bin)] {
+        let btn = gtk4::ToggleButton::with_label(label);
+        btn.add_css_class("calc-fn");
+        base_row.append(&btn);
+        base_btns.push((btn, b));
+    }
+    base_btns[1].0.set_active(true);
+    for (i, (btn, b)) in base_btns.iter().enumerate() {
+        let others: Vec<gtk4::ToggleButton> = base_btns
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, (x, _))| x.clone())
+            .collect();
+        let c = ctx.clone();
+        let bb = *b;
+        btn.connect_toggled(move |selfbtn| {
+            if !selfbtn.is_active() {
+                return;
+            }
+            for o in &others {
+                o.set_active(false);
+            }
+            // Reinterpret the current display in the new base.
+            let t = c.entry.text();
+            if let Ok(v) = parser::eval(t.as_str(), c.angle.get(), c.base.get()) {
+                c.entry.set_text(&actions::format_base(v, bb));
+                actions::update_conv(&c, v);
+                c.entry.set_position(-1);
+            }
+            c.base.set(bb);
+        });
+    }
+
+    // Dim the digit buttons the active base cannot represent —
+    // in BIN only 0 and 1 stay alive, in DEC the hex letters die.
+    let dim = {
+        let stdb = std_pad.buttons.clone().into_iter().collect::<Vec<_>>();
+        let progb = prog_pad.buttons.clone();
+        move |base: Base, prog_visible: bool| {
+            for (label, btn) in stdb.iter().chain(progb.iter()) {
+                let ok = if !prog_visible {
+                    true
+                } else {
+                    match label.as_str() {
+                        "0" | "1" => true,
+                        "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => base != Base::Bin,
+                        "A" | "B" | "C" | "D" | "E" | "F" => base == Base::Hex,
+                        _ => true,
+                    }
+                };
+                btn.set_sensitive(ok);
+            }
+        }
+    };
+    let dimc = dim.clone();
+    for (btn, _) in &base_btns {
+        let c = ctx.clone();
+        let d = dimc.clone();
+        btn.connect_toggled(move |_| d(c.base.get(), true));
+    }
+
+    // Header: DEG/RAD left; history, copy and mode right.
+    let header = gtk4::HeaderBar::new();
+    let deg = gtk4::ToggleButton::with_label("DEG");
+    deg.set_active(true);
+    deg.set_visible(false);
+    header.pack_start(&deg);
+    let ca = ctx.angle.clone();
+    deg.connect_toggled(move |b| {
+        b.set_label(if b.is_active() { "DEG" } else { "RAD" });
+        ca.set(if b.is_active() { AngleMode::Degrees } else { AngleMode::Radians });
+    });
+
+    // History popover — newest first, click reuses the result.
+    let list = gtk4::ListBox::new();
+    list.set_selection_mode(gtk4::SelectionMode::None);
+    let scroll = gtk4::ScrolledWindow::new();
+    scroll.set_min_content_height(200);
+    scroll.set_max_content_height(320);
+    scroll.set_child(Some(&list));
+    let pop = gtk4::Popover::new();
+    pop.set_child(Some(&scroll));
+    let hist_btn = gtk4::MenuButton::new();
+    hist_btn.set_label("≡");
+    hist_btn.set_tooltip_text(Some(&tr("Verlauf")));
+    hist_btn.set_popover(Some(&pop));
+    {
+        let c = ctx.clone();
+        let l = list.clone();
+        let p = pop.clone();
+        let e = entry.clone();
+        *ctx.refresh_history.borrow_mut() = Box::new(move || {
+            while let Some(child) = l.first_child() {
+                l.remove(&child);
+            }
+            for (expr, result) in c.history.borrow().iter() {
+                let row_label = gtk4::Label::new(Some(&format!("{expr} = {result}")));
+                row_label.set_xalign(0.0);
+                row_label.set_margin_start(8);
+                row_label.set_margin_end(8);
+                row_label.set_margin_top(4);
+                row_label.set_margin_bottom(4);
+                l.append(&row_label);
+            }
+            let _ = (p.clone(), e.clone());
+        });
+    }
+    {
+        let e = entry.clone();
+        let c = ctx.clone();
+        let p = pop.clone();
+        list.connect_row_activated(move |_, row| {
+            if let Some((_, result)) = c.history.borrow().get(row.index() as usize) {
+                e.set_text(result);
+                e.set_position(-1);
+                p.popdown();
+            }
+        });
+    }
+    header.pack_end(&hist_btn);
+
+    // Copy button — the display text into the clipboard.
+    let copy_btn = gtk4::Button::with_label("⧉");
+    copy_btn.set_tooltip_text(Some(&tr("Kopieren")));
+    {
+        let e = entry.clone();
+        copy_btn.connect_clicked(move |_| {
+            if let Some(d) = gtk4::gdk::Display::default() {
+                d.clipboard().set_text(&e.text());
+            }
+        });
+    }
+    header.pack_end(&copy_btn);
+    header.pack_end(&curconv::build_button(&window));
+
+    // Mode dropdown — decides which pads and helpers are visible.
+    let modes = gtk4::DropDown::from_strings(&[
+        &tr("Standard"),
+        &tr("Erweitert"),
+        &tr("Programmierer"),
+    ]);
+    {
+        let sci_g = sci_pad.grid.clone();
+        let prog_g = prog_pad.grid.clone();
+        let dg = deg.clone();
+        let cv = conv.clone();
+        let br = base_row.clone();
+        let win = window.clone();
+        let d = dim.clone();
+        let c = ctx.clone();
+        modes.connect_selected_notify(move |dd| {
+            let mode = dd.selected();
+            sci_g.set_visible(mode == 1);
+            prog_g.set_visible(mode == 2);
+            dg.set_visible(mode == 1);
+            cv.set_visible(mode == 2);
+            br.set_visible(mode == 2);
+            if mode != 2 {
+                c.base.set(Base::Dec);
+            }
+            d(c.base.get(), mode == 2);
+            win.set_default_size(match mode {
+                1 => 570,
+                2 => 570,
+                _ => 300,
+            }, 420);
+        });
+    }
+    header.pack_end(&modes);
+    window.set_titlebar(Some(&header));
+
+    // Keyboard control — Escape clears, Ctrl+C copies, a digit
+    // right after "=" starts a fresh calculation even when typed.
+    let keyc = gtk4::EventControllerKey::new();
+    {
+        let c = ctx.clone();
+        keyc.connect_key_pressed(move |_, key, _, state| {
+            if key == gtk4::gdk::Key::Escape {
+                actions::clear_all(&c);
+                return gtk4::glib::Propagation::Stop;
+            }
+            if state.contains(gtk4::gdk::ModifierType::CONTROL_MASK)
+                && key == gtk4::gdk::Key::c
+            {
+                if let Some(d) = gtk4::gdk::Display::default() {
+                    d.clipboard().set_text(&c.entry.text());
+                }
+                return gtk4::glib::Propagation::Stop;
+            }
+            if c.just_evaled.get() {
+                if let Some(ch) = key.to_unicode() {
+                    if ch.is_ascii_digit() || ch == '.' || ch == ',' {
+                        c.entry.set_text("");
+                        c.just_evaled.set(false);
+                    } else if "+-*/%^".contains(ch) {
+                        c.just_evaled.set(false);
+                    }
+                }
+            }
+            gtk4::glib::Propagation::Proceed
+        });
+    }
+    window.add_controller(keyc);
+
+    // Enter in the entry evaluates — the accelerator that the old
+    // TODO still listed as open even though it long worked.
+    {
+        let c = ctx.clone();
+        entry.connect_activate(move |_| actions::evaluate(&c));
+    }
 
     let root = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     root.set_margin_top(6);
@@ -92,40 +295,23 @@ fn build_ui(app: &gtk4::Application) {
     root.set_margin_start(6);
     root.set_margin_end(6);
     root.append(&entry);
-    root.append(&grids);
+    root.append(&conv);
+    root.append(&base_row);
+    root.append(&pads);
     window.set_child(Some(&root));
 
     load_css();
-
-    // Toggles: "Erweitert" reveals the sci block + unit switch and
-    // widens the window so both grids stay fully visible.
-    let deg = deg_toggle.clone();
-    let win = window.clone();
-    sci_toggle.connect_toggled(move |b| {
-        sci.set_visible(b.is_active());
-        deg.set_visible(b.is_active());
-        win.set_default_size(if b.is_active() { 560 } else { 290 }, 400);
-    });
-    deg_toggle.connect_toggled(move |b| {
-        b.set_label(if b.is_active() { "DEG" } else { "RAD" });
-        mode.set(if b.is_active() {
-            AngleMode::Degrees
-        } else {
-            AngleMode::Radians
-        });
-    });
-    entry.connect_activate(move |e| evaluate(e, ctx.mode.get()));
-
     window.present();
 }
 
-/// Display font and key sizing.
+/// Display font, key sizing, conversion-row styling.
 fn load_css() {
     let css = gtk4::CssProvider::new();
     css.load_from_data(
         "entry.calc-display { font-size: 24px; font-family: monospace; }\
-         button.calc-key { min-width: 52px; min-height: 44px; }\
-         button.calc-fn { font-size: 13px; }",
+         button.calc-key { min-width: 52px; min-height: 42px; }\
+         button.calc-fn { font-size: 13px; min-height: 30px; }\
+         label.calc-conv { font-family: monospace; font-size: 11px; opacity: 0.75; }",
     );
     if let Some(d) = gtk4::gdk::Display::default() {
         gtk4::style_context_add_provider_for_display(
@@ -134,150 +320,4 @@ fn load_css() {
             gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
     }
-}
-
-/// Append text to the entry and keep the cursor at the end.
-fn insert(entry: &gtk4::Entry, text: &str) {
-    let mut pos = entry.position();
-    entry.insert_text(text, &mut pos);
-    entry.set_position(-1);
-}
-
-/// Wrap the whole entry in `name(...)`, or insert `name(` when
-/// empty — scientific function keys.
-fn func_wrap(entry: &gtk4::Entry, name: &str) {
-    let t = entry.text();
-    entry.set_text(&if t.is_empty() {
-        format!("{name}(")
-    } else {
-        format!("{name}({t})")
-    });
-    entry.set_position(-1);
-}
-
-/// Evaluate the entry and write the result back (or "Fehler").
-fn evaluate(entry: &gtk4::Entry, mode: AngleMode) {
-    let text = entry.text();
-    if text.trim().is_empty() {
-        return;
-    }
-    match parser::eval(text.as_str(), mode) {
-        Ok(v) => entry.set_text(&format_result(v)),
-        Err(_) => entry.set_text(&tr("Fehler")),
-    }
-    entry.set_position(-1);
-}
-
-/// Integers print plainly; fractions keep up to 10 decimals with
-/// trailing zeros trimmed.
-fn format_result(v: f64) -> String {
-    if v.fract() == 0.0 && v.abs() < 1e15 {
-        return format!("{v:.0}");
-    }
-    format!("{v:.10}")
-        .trim_end_matches('0')
-        .trim_end_matches('.')
-        .to_string()
-}
-
-/// Create one button in `grid`, wired to `ctx`.
-fn add(grid: &gtk4::Grid, ctx: &Rc<Ctx>, col: i32, row: i32, label: &str, key: Key, small: bool) {
-    let b = gtk4::Button::with_label(label);
-    b.add_css_class("calc-key");
-    if small {
-        b.add_css_class("calc-fn");
-    }
-    if label == "=" {
-        b.add_css_class("suggested-action");
-    }
-    match key {
-        Key::Insert(t) => {
-            let e = ctx.entry.clone();
-            b.connect_clicked(move |_| insert(&e, t));
-        }
-        Key::Func(name) => {
-            let e = ctx.entry.clone();
-            b.connect_clicked(move |_| func_wrap(&e, name));
-        }
-        Key::Clear => {
-            let e = ctx.entry.clone();
-            b.connect_clicked(move |_| e.set_text(""));
-        }
-        Key::Back => {
-            let e = ctx.entry.clone();
-            b.connect_clicked(move |_| {
-                let pos = e.position();
-                if pos > 0 {
-                    e.delete_text(pos - 1, pos);
-                    e.set_position(pos - 1);
-                }
-            });
-        }
-        Key::Negate => {
-            let e = ctx.entry.clone();
-            b.connect_clicked(move |_| {
-                let t = e.text();
-                if let Ok(v) = t.parse::<f64>() {
-                    e.set_text(&format_result(-v));
-                } else if !t.is_empty() {
-                    e.set_text(&format!("-({t})"));
-                }
-                e.set_position(-1);
-            });
-        }
-        Key::Eval => {
-            let e = ctx.entry.clone();
-            let m = ctx.mode.clone();
-            b.connect_clicked(move |_| evaluate(&e, m.get()));
-        }
-    }
-    grid.attach(&b, col, row, 1, 1);
-}
-
-/// The always-visible standard keypad (4 columns).
-fn build_std_grid(ctx: &Rc<Ctx>) -> gtk4::Grid {
-    let g = gtk4::Grid::builder().row_spacing(4).column_spacing(4).build();
-    let rows: [[(&str, Key); 4]; 6] = [
-        [("%", Key::Insert("%")), ("CE", Key::Clear), ("C", Key::Clear), ("⌫", Key::Back)],
-        [("1/x", Key::Func("1/")), ("x²", Key::Insert("^2")), ("√", Key::Func("sqrt")), ("÷", Key::Insert("÷"))],
-        [("7", Key::Insert("7")), ("8", Key::Insert("8")), ("9", Key::Insert("9")), ("×", Key::Insert("×"))],
-        [("4", Key::Insert("4")), ("5", Key::Insert("5")), ("6", Key::Insert("6")), ("−", Key::Insert("−"))],
-        [("1", Key::Insert("1")), ("2", Key::Insert("2")), ("3", Key::Insert("3")), ("+", Key::Insert("+"))],
-        [("±", Key::Negate), ("0", Key::Insert("0")), (".", Key::Insert(".")), ("=", Key::Eval)],
-    ];
-    for (row, cols) in rows.into_iter().enumerate() {
-        for (col, (label, key)) in cols.into_iter().enumerate() {
-            add(&g, ctx, col as i32, row as i32, label, key, false);
-        }
-    }
-    g
-}
-
-/// The scientific block (3 columns), hidden until "Erweitert".
-fn build_sci_grid(ctx: &Rc<Ctx>) -> gtk4::Grid {
-    let g = gtk4::Grid::builder().row_spacing(4).column_spacing(4).build();
-    let cells: [(&str, Key); 18] = [
-        ("(", Key::Insert("(")),
-        (")", Key::Insert(")")),
-        ("|x|", Key::Func("abs")),
-        ("sin", Key::Func("sin")),
-        ("cos", Key::Func("cos")),
-        ("tan", Key::Func("tan")),
-        ("asin", Key::Func("asin")),
-        ("acos", Key::Func("acos")),
-        ("atan", Key::Func("atan")),
-        ("ln", Key::Func("ln")),
-        ("log", Key::Func("log")),
-        ("eˣ", Key::Func("exp")),
-        ("xʸ", Key::Insert("^")),
-        ("10ˣ", Key::Func("10^")),
-        ("n!", Key::Insert("!")),
-        ("π", Key::Insert("π")),
-        ("e", Key::Insert("e")),
-        ("mod", Key::Insert(" mod ")),
-    ];
-    for (i, (label, key)) in cells.into_iter().enumerate() {
-        add(&g, ctx, i as i32 % 3, i as i32 / 3, label, key, true);
-    }
-    g
 }

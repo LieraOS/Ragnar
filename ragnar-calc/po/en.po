@@ -20,3 +20,63 @@ msgstr "Scientific"
 
 msgid "Fehler"
 msgstr "Error"
+
+msgid "Verlauf"
+msgstr "History"
+
+msgid "Kopieren"
+msgstr "Copy"
+
+msgid "Standard"
+msgstr "Standard"
+
+msgid "Programmierer"
+msgstr "Programmer"
+
+msgid "Währungen"
+msgstr "Currencies"
+
+msgid "Betrag"
+msgstr "Amount"
+
+msgid "Umrechnen"
+msgstr "Convert"
+
+msgid "Keine Kurse — offline"
+msgstr "No rates — offline"
+
+msgid "Kurse der EZB vom"
+msgstr "ECB rates dated"
+
+msgid " (zwischengespeichert, offline)"
+msgstr " (cached, offline)"
+
+msgid "Internetzugriff nicht erlaubt — keine Kurse"
+msgstr "Network access not permitted — no rates"
+
+msgid "Ohne Internet keine Kurse"
+msgstr "No rates without network access"
+
+msgid "Kurse werden geladen …"
+msgstr "Fetching rates …"
+
+msgid "Aktualisierung fehlgeschlagen — alte Kurse"
+msgstr "Refresh failed — stale rates"
+
+msgid "Laden fehlgeschlagen — offline?"
+msgstr "Fetch failed — offline?"
+
+msgid "Internetzugriff für Währungskurse?"
+msgstr "Network access for currency rates?"
+
+msgid "Immer erlauben"
+msgstr "Always allow"
+
+msgid "Nur diesmal"
+msgstr "This time only"
+
+msgid "Nicht erlauben"
+msgstr "Don't allow"
+
+msgid "Für aktuelle Kurse lädt der Rechner einmal täglich eine kleine Datei der Europäischen Zentralbank (EZB) herunter. Dabei werden keinerlei persönliche Daten übertragen. Kurse werden lokal zwischengespeichert und offline weitergenutzt."
+msgstr "For current rates the calculator downloads one small file from the European Central Bank (ECB) once per day. No personal data is transmitted. Rates are cached locally and keep working offline."

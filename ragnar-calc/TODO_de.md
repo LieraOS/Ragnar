@@ -1,9 +1,16 @@
 # TODO — ragnar-calc
 
+*English version: [TODO.md](TODO.md)*
+
+## Erledigt — alles, was hier je stand
+
+- [x] Speichertasten, Verlauf, Tastatursteuerung, Zwischenablage
+- [x] Programmierer-Modus (HEX/DEZ/BIN, Bit-Operatoren, Umrechnungszeile)
+- [x] Verlauf übersteht Neustarts (XDG-State-Datei)
+- [x] Englische Übersetzungen für jeden UI-Text vollständig
+- [x] Einheiten-Umrechnung: `5cm in inch`, `100c in f` — Längen,
+      Massen, Volumen, Temperaturen, exakte Faktoren
+
 ## Offen
 
-- [ ] Speichertasten (MC MR M+ M−)
-- [ ] Verlauf der letzten Ergebnisse (anklickbar)
-- [ ] Tastatur-Kürzel passend zu den Tasten (Enter → =)
-- [ ] Ergebnis per Knopf/Menü in die Zwischenablage kopieren
-- [ ] Programmierer-Ansicht (hex/dec/bin, Bit-Operationen) — später
+Nichts. Ideen willkommen — die Vertrags-Tests bewachen den Bestand.

@@ -1,3 +1,14 @@
+ragnar-desktop (1.0-55) forky; urgency=medium
+
+  * ragnar-calc rebuilt: correct maths always — calculator percent
+    (200+10% = 220), conventional precedence (-3^2 = -9), forgiven
+    unclosed parens, fresh-digit-after-= semantics, CE/C split.
+    TODO completed: memory keys, history popover, clipboard copy,
+    keyboard control, programmer mode (HEX/DEC/BIN, bitwise ops,
+    live conversion row). Parser contract pinned by tests.
+
+ -- Jörg Schröder <projekt@lieraos.local>  Fri, 04 Dec 2026 20:30:00 +0100
+
 ragnar-desktop (1.0-54) forky; urgency=medium
 
   * Odin session renamed to odin-compositor: the session starter is

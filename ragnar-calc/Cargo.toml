@@ -7,7 +7,7 @@ description = "Ragnar calculator — standard and scientific modes, GTK4"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-gtk4 = "0.9"
+gtk4 = { version = "0.9", features = ["v4_10"] }
 gettext-rs = { version = "0.7", features = ["gettext-system"] }
 
 [package.metadata.deb]
