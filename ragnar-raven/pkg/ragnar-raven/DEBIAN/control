@@ -1,5 +1,5 @@
 Package: ragnar-raven
-Version: 0.1.8
+Version: 0.2.0
 Architecture: amd64
 Maintainer: Jörg Schröder <projekt@lieraos.local>
 Depends: libgtk-4-1, libgtk4-layer-shell0, libc6, libglib2.0-0t64, libcanberra0

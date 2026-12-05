@@ -89,3 +89,9 @@ msgid "ausstehendes Paket"
 msgid_plural "ausstehende Pakete"
 msgstr[0] "pending package"
 msgstr[1] "pending packages"
+
+msgid "Neue Paketquelle erkannt"
+msgstr "New package source detected"
+
+msgid "wird nach der nächsten Paketlisten-Auffrischung automatisch bei der Update-Prüfung berücksichtigt"
+msgstr "will be included in update checks automatically once the package lists are next refreshed"

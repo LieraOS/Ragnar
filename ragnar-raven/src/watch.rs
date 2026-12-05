@@ -49,6 +49,14 @@ thread_local! {
     /// toggles and interval changes apply immediately.
     static CFG_MON: std::cell::RefCell<Option<gio::FileMonitor>> =
         const { std::cell::RefCell::new(None) };
+    /// apt source-list monitors — kept alive for the process
+    /// lifetime; dropping them would silently end source watching.
+    static SOURCES_MON: std::cell::RefCell<Vec<gio::FileMonitor>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// Source names already notified this session — editor writes and
+    /// package installers fire several events for one logical addition.
+    static NOTIFIED_SOURCES: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Start the watcher subsystem: arm the ini monitor, then enable
@@ -90,6 +98,67 @@ pub fn start() {
                 }
             });
             CFG_MON.with(|m| *m.borrow_mut() = Some(mon));
+        }
+    }
+    // Watch apt's source definitions. The update simulation inherently
+    // covers every configured repository — apt knows no "main vs. user"
+    // split — but a freshly ADDED source only becomes visible after the
+    // next package-list refresh, which needs root and therefore can
+    // never be Raven's own job. Rather than pretending otherwise, the
+    // user is told the moment a new source appears that it joins the
+    // check once the lists refresh (apt-daily does that within a day).
+    for (target, is_dir) in [
+        ("/etc/apt/sources.list.d", true),
+        ("/etc/apt/sources.list", false),
+    ] {
+        let f = gio::File::for_path(target);
+        let mon = if is_dir {
+            f.monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+        } else {
+            f.monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+        };
+        if let Ok(mon) = mon {
+            mon.connect_changed(|_, file, _other, ev| {
+                if !matches!(
+                    ev,
+                    gio::FileMonitorEvent::Created
+                        | gio::FileMonitorEvent::Renamed
+                        | gio::FileMonitorEvent::MovedIn
+                ) {
+                    return;
+                }
+                if !crate::util::ini_bool("notifications", "watch_sources").unwrap_or(true) {
+                    return;
+                }
+                let Some(base) = file.basename() else { return };
+                let name = base.to_string_lossy().to_string();
+                // Only repository definitions matter — never .bak
+                // leftovers, editor temp files or partial writes.
+                let relevant = name == "sources.list"
+                    || name.ends_with(".sources")
+                    || (name.ends_with(".list") && !name.ends_with(".list.bak"));
+                if !relevant {
+                    return;
+                }
+                let fresh = NOTIFIED_SOURCES.with(|s| {
+                    let mut v = s.borrow_mut();
+                    if v.contains(&name) { false } else { v.push(name.clone()); true }
+                });
+                if !fresh {
+                    return;
+                }
+                crate::notify::announce_local(
+                    Category::Update,
+                    Some(&gio::ThemedIcon::new("system-software-update").upcast()),
+                    &tr("Neue Paketquelle erkannt"),
+                    &format!(
+                        "{} — {}",
+                        name,
+                        tr("wird nach der nächsten Paketlisten-Auffrischung automatisch bei der Update-Prüfung berücksichtigt")
+                    ),
+                );
+            });
+            SOURCES_MON.with(|m| m.borrow_mut().push(mon));
         }
     }
     refresh();
