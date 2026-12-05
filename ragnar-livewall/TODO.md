@@ -1,4 +1,5 @@
 # ragnar-livewall — TODO
+- [x] 0.3.0: physically layered snowfall (depth, occlusion, wind), seasonal override + ragnar-season manual trigger
 
 ## Open
 

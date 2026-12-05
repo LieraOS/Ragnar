@@ -79,3 +79,25 @@ Laufzeit-Abhängigkeiten: GTK 4.16+, ein Compositor mit
 ## Lizenz
 
 GPL-3.0-or-later. Copyright (C) Jörg Schröder.
+
+## ### Manuelle Jahreszeiten-Steuerung: ragnar-season
+
+`ragnar-season <fest>` pinnt die Jahreszeiten-Effektschicht für
+Aufnahmen oder Vorführungen — live binnen einer Sekunde, ohne
+Neustart, ohne Schwarzblitz:
+
+```
+ragnar-season jol           # Schnee über dem ganzen Bild
+ragnar-season midsummer     # Glühwürmchen
+ragnar-season winternights  # dichter Nebel
+ragnar-season harvest       # Regen
+ragnar-season ostara        # leichter Regen
+ragnar-season freyfaxi      # warme Glühwürmchen
+ragnar-season off           # Jahreszeiten-Schicht ganz unterdrücken
+ragnar-season clear         # Kontrolle zurück an den Kalender
+```
+
+Das Werkzeug schreibt `[seasonal] override=<fest>` in die
+`livewall-effects.ini`; der Kalender wird nur überlagert, nie
+verändert. Der Jahreszeiten-Schalter in den Einstellungen bleibt
+herrschend: bei `enabled=false` läuft nichts, gepinnt oder nicht.

@@ -215,12 +215,19 @@ fn rects(v: &str) -> [[f32; 4]; MAX_REGIONS] {
     out
 }
 
-/// Whether the seasonal overlay is allowed: `[seasonal] enabled`
-/// in the same ini — default on, because it never overrides user
-/// configuration and vanishes the day after. ragnar-settings writes
-/// this key; editing by hand is equally fine.
-fn seasonal_enabled() -> bool {
-    let Ok(text) = std::fs::read_to_string(ini_path()) else { return true };
+/// Seasonal configuration from the ini's `[seasonal]` section:
+/// `enabled` (default on — it never overrides user configuration
+/// and vanishes the day after) and `override` (default empty).
+/// The override pins the overlay to one festival regardless of
+/// the calendar — meant for recordings and tests, written by the
+/// `ragnar-season` helper; `off` suppresses even a real festival
+/// day without touching the enabled flag.
+fn seasonal_conf() -> (bool, Option<ragnar_shared::calendar::Festival>) {
+    use ragnar_shared::calendar::Festival as F;
+    let mut enabled = true;
+    let mut pinned = None;
+    let mut suppress = false;
+    let Ok(text) = std::fs::read_to_string(ini_path()) else { return (enabled, pinned) };
     let mut in_seasonal = false;
     for line in text.lines() {
         let line = line.trim();
@@ -228,15 +235,27 @@ fn seasonal_enabled() -> bool {
             in_seasonal = line.trim_matches(|c| c == '[' || c == ']') == "seasonal";
             continue;
         }
-        if in_seasonal {
-            if let Some((k, v)) = line.split_once('=') {
-                if k.trim() == "enabled" {
-                    return v.trim() != "false";
-                }
+        if !in_seasonal {
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            match (k.trim(), v.trim()) {
+                ("enabled", v) => enabled = v != "false",
+                ("override", v) => match v.to_ascii_lowercase().as_str() {
+                    "jol" | "jul" | "midwinter" => pinned = Some(F::Jol),
+                    "ostara" => pinned = Some(F::Ostara),
+                    "midsummer" | "mittsommer" => pinned = Some(F::Midsummer),
+                    "harvest" | "harvestequinox" | "ernte" => pinned = Some(F::HarvestEquinox),
+                    "winternights" | "winternächte" => pinned = Some(F::Winternights),
+                    "freyfaxi" => pinned = Some(F::Freyfaxi),
+                    "off" | "none" => suppress = true,
+                    _ => {}
+                },
+                _ => {}
             }
         }
     }
-    true
+    (enabled && !suppress, pinned)
 }
 
 /// Festival-day overlay — applied AFTER the user's own configuration
@@ -247,15 +266,23 @@ fn seasonal_enabled() -> bool {
 /// truth comes from ragnar-shared; effects use only what the
 /// shader already knows.
 fn apply_seasonal(fx: &mut Fx) {
-    if !seasonal_enabled() {
+    let (enabled, pinned) = seasonal_conf();
+    if !enabled {
         return;
     }
-    let Ok(now) = gtk4::glib::DateTime::now_local() else { return };
-    let fest = ragnar_shared::calendar::festival_on(
-        now.year(),
-        now.month() as u32,
-        now.day_of_month() as u32,
-    );
+    let fest = match pinned {
+        // A pinned festival ignores the calendar entirely —
+        // recordings and tests must not wait for the year's turn.
+        Some(f) => Some(f),
+        None => {
+            let Ok(now) = gtk4::glib::DateTime::now_local() else { return };
+            ragnar_shared::calendar::festival_on(
+                now.year(),
+                now.month() as u32,
+                now.day_of_month() as u32,
+            )
+        }
+    };
     use ragnar_shared::calendar::Festival as F;
     let full = [0.0, 0.0, 1.0, 1.0];
     match fest {

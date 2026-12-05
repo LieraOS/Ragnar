@@ -74,3 +74,24 @@ Runtime dependencies: GTK 4.16+, a compositor with
 ## License
 
 GPL-3.0-or-later. Copyright (C) Jörg Schröder.
+
+## ### Manual seasonal control: ragnar-season
+
+`ragnar-season <event>` pins the seasonal effect layer for recordings
+or demos — live within a second, no restart, no black flash:
+
+```
+ragnar-season jol           # snow over the whole image
+ragnar-season midsummer     # fireflies
+ragnar-season winternights  # dense mist
+ragnar-season harvest       # rain
+ragnar-season ostara        # light rain
+ragnar-season freyfaxi      # warm fireflies
+ragnar-season off           # suppress the seasonal layer entirely
+ragnar-season clear         # hand control back to the calendar
+```
+
+The tool writes `[seasonal] override=<event>` into
+`livewall-effects.ini`; the calendar is only overridden, never edited.
+The settings panel's seasonal switch stays authoritative: with
+`enabled=false` no seasonal effect runs, pinned or not.

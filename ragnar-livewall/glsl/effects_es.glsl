@@ -112,21 +112,57 @@ float mist_in(vec2 uv, vec4 rect, float t) {
 }
 
 
-// Falling snowflakes inside one region — r.y runs top->down.
+// Falling snow inside one region — r.y runs top->down.
+// Real snowfall reads through depth, not glow: far flakes are
+// small, slow, dim and soft-edged, near flakes big, fast and
+// bright; every flake shares one coherent wind gust; and the
+// coverage is an OCCLUDING white (mix in main) because snow is
+// opaque matter, not light. Flakes are horizontally squashed
+// soft blobs with a tumble shimmer — irregularity is what
+// separates snow from falling light bulbs.
 float snow_in(vec2 uv, vec4 rect, float t) {
     vec2 r = (uv - rect.xy) / rect.zw;
     if (r.x < 0.0 || r.y < 0.0 || r.x > 1.0 || r.y > 1.0) return 0.0;
+    // One gust field shared by all flakes — slow smooth noise,
+    // pushes near flakes visibly harder than far ones.
+    float wind = (vnoise(vec2(t * 0.07, 3.3)) - 0.5) * 0.10;
     float n = 0.0;
-    for (int i = 0; i < 48; i++) {
+    for (int i = 0; i < 64; i++) {
         float fi = float(i);
-        if (fi >= u_snow.x * 48.0) break;
+        if (fi >= u_snow.x * 64.0) break;
         float h1 = hash(vec2(fi, 7.13));
         float h2 = hash(vec2(fi, 3.71));
-        float h3 = hash(vec2(fi, 11.9));
-        float y = fract(h2 + t * u_snow.y * (0.03 + 0.05 * h3));
-        float x = fract(h1 + 0.04 * tri(t * (0.4 + h3) * 0.159 + fi * 0.27));
-        float sz = 0.004 + 0.008 * h3;
-        n += smoothstep(sz, sz * 0.35, length(r - vec2(x, y)));
+        float h4 = hash(vec2(fi, 5.57));
+        // Depth skewed hard toward FAR: snowfall reads through
+        // the mass of tiny specks, and even one handful of big
+        // close flakes is plenty. Uniform depth gave the bokeh
+        // light-orbs the user rightly rejected.
+        float dd = hash(vec2(fi, 11.9));
+        float depth = dd * dd;                // 0 far — 1 near
+        // Perspective: near flakes fall faster.
+        float y = fract(h2 + t * u_snow.y * (0.03 + 0.05 * depth));
+        // No fract() on x — flakes live in a margin beyond both
+        // edges and drift out of view instead of teleporting
+        // across the screen when the sway wraps.
+        float sway = 0.015 * (0.3 + depth)
+                   * tri(t * (0.3 + depth) * 0.159 + fi * 0.27);
+        float x = -0.05 + h1 * 1.10 + sway + wind * (0.3 + 0.7 * depth);
+        // Small and crisp: a few pixels at most, tight edge —
+        // a wide falloff is not softness, it is a halo, and a
+        // halo is what made them glow.
+        float sz = mix(0.0012, 0.0028, depth);
+        vec2 d = r - vec2(x, y);
+        d.x *= 0.75 + 0.5 * h4;
+        // Near flakes streak a little along their fall — cheap
+        // motion blur: compress the vertical distance.
+        d.y *= mix(1.0, 0.8, depth);
+        float soft = mix(0.45, 0.65, depth);
+        float flake = smoothstep(sz, sz * soft, length(d));
+        // Constant per-flake brightness variance — real flakes
+        // do not pulse; they just differ. Far flakes stay dim
+        // but visible: they carry the snowfall texture.
+        flake *= mix(0.75, 1.0, depth) * (0.75 + 0.25 * h4);
+        n += flake;
     }
     float edge = smoothstep(0.0, 0.05, r.x) * smoothstep(1.0, 0.95, r.x)
                * smoothstep(0.0, 0.05, r.y) * smoothstep(1.0, 0.95, r.y);
@@ -254,8 +290,12 @@ void main() {
     }
 
     for (int i = 0; i < 4; i++) {
-        if (float(i) < u_snow.z)
-            col += vec3(0.92, 0.94, 1.0) * snow_in(uv, u_snow_rect[i], t);
+        if (float(i) < u_snow.z) {
+            // Occluding composite — snow covers the scene
+            // instead of adding light to it.
+            float cov = clamp(snow_in(uv, u_snow_rect[i], t), 0.0, 1.0);
+            col = mix(col, vec3(0.78, 0.81, 0.88), cov);
+        }
         if (u_edit == 4.0 && u_snow_rect[i].z > 0.0)
             col = mix(col, hl, rect_border(uv, u_snow_rect[i], t) * 0.8);
     }
