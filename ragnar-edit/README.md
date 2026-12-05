@@ -18,6 +18,13 @@ Copyright (C) 2026 Jörg Schröder — GPL-3.0-or-later.
 - Unicode-safe search — correct positions for umlauts and multibyte text
 - Line-number gutter with live toggle in the settings
 - Honest undo: deletion chains coalesce, the dirty star clears at the savepoint
+- Dirty documents carry an unmistakable star in the tab title
+- Tabs holding search matches carry a magnifier during all-tabs search
+- Active tab is accent-tinted — visible at a glance, not a thin line
+- Opening or dropping files selects the new tab; several files open
+  as several tabs without racing
+- Language switching applies instantly in the running window —
+  menus, dialogs and tab titles retranslate without a restart
 - Undo/redo, cut/copy/paste, zoom, printing
 - Chunked background file loading, binary detection
 - RTF → plain-text import, PDF read-only text extraction
