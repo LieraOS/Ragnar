@@ -104,6 +104,12 @@ fn dirs_config() -> PathBuf {
 /// Load the Fx for `image` — matches the section whose name is
 /// the full path, else one equal to the file's basename.
 pub fn load(image: &Path) -> Fx {
+    let mut fx = load_user(image);
+    apply_seasonal(&mut fx);
+    fx
+}
+
+fn load_user(image: &Path) -> Fx {
     let mut fx = Fx::default();
     let Ok(text) = std::fs::read_to_string(ini_path()) else {
         return fx;
@@ -197,4 +203,81 @@ fn rects(v: &str) -> [[f32; 4]; MAX_REGIONS] {
         }
     }
     out
+}
+
+/// Whether the seasonal overlay is allowed: `[seasonal] enabled`
+/// in the same ini — default on, because it never overrides user
+/// configuration and vanishes the day after. ragnar-settings writes
+/// this key; editing by hand is equally fine.
+fn seasonal_enabled() -> bool {
+    let Ok(text) = std::fs::read_to_string(ini_path()) else { return true };
+    let mut in_seasonal = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_seasonal = line.trim_matches(|c| c == '[' || c == ']') == "seasonal";
+            continue;
+        }
+        if in_seasonal {
+            if let Some((k, v)) = line.split_once('=') {
+                if k.trim() == "enabled" {
+                    return v.trim() != "false";
+                }
+            }
+        }
+    }
+    true
+}
+
+/// Festival-day overlay — applied AFTER the user's own configuration
+/// is final. Principles: the ini is never written, an effect the
+/// user already enabled stays exactly as configured (theirs wins),
+/// and the effect is a gentle full-screen layer with moderate
+/// parameters — a nod to the day, not a spectacle. The calendar
+/// truth comes from ragnar-shared; effects use only what the
+/// shader already knows.
+fn apply_seasonal(fx: &mut Fx) {
+    if !seasonal_enabled() {
+        return;
+    }
+    let Ok(now) = gtk4::glib::DateTime::now_local() else { return };
+    let fest = ragnar_shared::calendar::festival_on(
+        now.year(),
+        now.month() as u32,
+        now.day_of_month() as u32,
+    );
+    use ragnar_shared::calendar::Festival as F;
+    let full = [0.0, 0.0, 1.0, 1.0];
+    match fest {
+        // Midwinter: snow over the whole scene.
+        Some(F::Jol) if fx.snow[2] == 0.0 => {
+            fx.snow_rects[0] = full;
+            fx.snow = [0.7, 1.0, 1.0];
+        }
+        // The longest day: fireflies at dusk density.
+        Some(F::Midsummer) if fx.fly[2] == 0.0 => {
+            fx.fly_rects[0] = full;
+            fx.fly = [0.6, 1.0, 1.0];
+        }
+        // Winternights: the mist thickens.
+        Some(F::Winternights) if fx.mist[2] == 0.0 => {
+            fx.mist_rects[0] = full;
+            fx.mist = [0.35, 1.0, 1.0];
+        }
+        // Harvest home and spring equinox: gentle rain.
+        Some(F::HarvestEquinox) if fx.rain[2] == 0.0 => {
+            fx.rain_rects[0] = full;
+            fx.rain = [0.4, 1.0, 1.0];
+        }
+        Some(F::Ostara) if fx.rain[2] == 0.0 => {
+            fx.rain_rects[0] = full;
+            fx.rain = [0.3, 1.0, 1.0];
+        }
+        // First harvest: warm fireflies.
+        Some(F::Freyfaxi) if fx.fly[2] == 0.0 => {
+            fx.fly_rects[0] = full;
+            fx.fly = [0.5, 1.0, 1.0];
+        }
+        _ => {}
+    }
 }
