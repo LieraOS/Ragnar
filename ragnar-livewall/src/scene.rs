@@ -7,7 +7,7 @@
 // pass (see shaderwall.rs). On top sit the lamp overlays for
 // the cabin's lit windows.
 //
-// A 66 ms tick advances the shader clock. When the fullscreen
+// A 33 ms tick advances the shader clock. When the fullscreen
 // watcher reports a covered desktop the tick still runs but
 // nothing is redrawn — zero GPU cost while a game owns the
 // screen.
@@ -21,8 +21,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::glwall::GLWall;
 
-/// Frame cadence — 15 fps is enough for a slow aurora.
-const TICK_MS: u32 = 66;
+/// Frame cadence — 30 fps: the renderer fix made frames cheap
+/// enough that precipitation and fireflies move fluidly.
+const TICK_MS: u32 = 33;
 
 /// Lit window in the picture, covered by two overlays: a warm
 /// glow patch for the lamp shine and a dark patch for the rare
@@ -55,6 +56,19 @@ pub struct Scene {
     tick: u64,
     w: i32,
     h: i32,
+    /// Wallpaper path — needed to reload the effect set live.
+    image: String,
+    /// ini modification time at the last check — a change means
+    /// the user edited effects in the settings and the running
+    /// scene picks them up without a respawn.
+    ini_mtime: Option<std::time::SystemTime>,
+    /// (year, month, day) at the last check — midnight crossing
+    /// re-evaluates the seasonal overlay, so a festival effect
+    /// appears and vanishes on its own.
+    date_key: (i32, i32, i32),
+    /// Slow scene (no precipitation/fireflies): render only every
+    /// second tick — the original 15 fps cadence at half cost.
+    skip_odd: bool,
 }
 
 impl Scene {
@@ -65,7 +79,9 @@ impl Scene {
             eprintln!("ragnar-livewall: cannot load {image}");
             empty_texture()
         });
-        let wall = GLWall::new(&tex, crate::effects::load(std::path::Path::new(image)));
+        let fx = crate::effects::load(std::path::Path::new(image));
+        let skip_odd = !fx.needs_fast_clock();
+        let wall = GLWall::new(&tex, fx);
         // Static fallback under the GLArea: if GL init fails the
         // area hides and this picture carries the wallpaper.
         let bg = gtk4::Picture::for_paintable(&tex);
@@ -89,6 +105,10 @@ impl Scene {
             tick: 0,
             w: 0,
             h: 0,
+            image: image.to_string(),
+            ini_mtime: ini_mtime(),
+            date_key: today_key(),
+            skip_odd,
         }));
 
         let s = scene.clone();
@@ -102,11 +122,18 @@ impl Scene {
     /// One frame: relayout on size change, advance the shader
     /// clock, run the lamp state machines. When paused nothing
     /// redraws — the surface sleeps under the fullscreen app.
+    /// Once a second the scene checks whether the effects ini or
+    /// the date changed and hot-swaps the effect set if so —
+    /// the uniforms upload per frame anyway, so new parameters
+    /// simply fade in: no respawn, no black flash.
     fn frame(&mut self) {
         if self.paused.load(Ordering::Relaxed) {
             return;
         }
         self.tick += 1;
+        if self.tick % 30 == 0 {
+            self.check_reload();
+        }
         let (w, h) = (self.layer.width(), self.layer.height());
         if w <= 0 {
             return;
@@ -116,9 +143,30 @@ impl Scene {
             self.h = h;
             self.relayout();
         }
+        // Slow scenes skip odd frames — 15 fps effective, half
+        // the GPU cost, still smooth for aurora/mist/clouds.
+        if self.skip_odd && self.tick % 2 == 1 {
+            return;
+        }
         // Seconds as f32 — plenty of precision for shader time.
         self.wall.set_time(self.tick as f32 * TICK_MS as f32 / 1000.0);
         self.lamp_frame();
+    }
+
+    /// Reload the effect set when the ini or the day changed.
+    /// Both checks are one stat and one clock read per second —
+    /// negligible against a frame's GPU work.
+    fn check_reload(&mut self) {
+        let mtime = ini_mtime();
+        let date = today_key();
+        if mtime == self.ini_mtime && date == self.date_key {
+            return;
+        }
+        self.ini_mtime = mtime;
+        self.date_key = date;
+        let fx = crate::effects::load(std::path::Path::new(&self.image));
+        self.skip_odd = !fx.needs_fast_clock();
+        self.wall.set_fx(fx);
     }
 
     /// Widget sizes for the current allocation: the wall spans
@@ -225,6 +273,22 @@ fn build_lamps(image: &str, layer: &Fixed, seed: &mut u64) -> Vec<Lamp> {
         *seed = (*seed * 48271) % 2147483647;
     }
     lamps
+}
+
+/// Modification time of the effects ini — None when missing.
+fn ini_mtime() -> Option<std::time::SystemTime> {
+    std::fs::metadata(crate::effects::ini_path())
+        .and_then(|m| m.modified())
+        .ok()
+}
+
+/// (year, month, day) — the granularity the seasonal calendar
+/// works on; a change re-evaluates the festival overlay.
+fn today_key() -> (i32, i32, i32) {
+    match gtk4::glib::DateTime::now_local() {
+        Ok(d) => (d.year(), d.month(), d.day_of_month()),
+        Err(_) => (0, 0, 0),
+    }
 }
 
 /// 1×1 transparent texture for the unloadable-image fallback.

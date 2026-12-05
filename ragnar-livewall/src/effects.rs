@@ -84,6 +84,16 @@ impl Default for Fx {
     }
 }
 
+impl Fx {
+    /// Fast effects need the 30 fps cadence to move fluidly;
+    /// aurora, mist and clouds crawl slowly enough for 15 fps.
+    /// Drives the scene's frame skip: slow scenes render every
+    /// second tick at half the GPU cost.
+    pub fn needs_fast_clock(&self) -> bool {
+        self.snow[2] > 0.0 || self.rain[2] > 0.0 || self.fly[2] > 0.0
+    }
+}
+
 /// Path of the shared effects file.
 pub fn ini_path() -> PathBuf {
     let mut p = dirs_config();

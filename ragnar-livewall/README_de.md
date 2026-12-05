@@ -15,8 +15,13 @@ Layer-Shell-Compositor: heute labwc, später Odin.
 - Prozedurale Aurora in einem OpenGL-Fragment-Shader gerendert
   (fbm-Rausch-Vorhänge mit wandernden Strahlen) in einer
   GtkGLArea — fällt auf das statische Bild zurück, falls GL
-  scheitert. 15 fps reichen: ein echtes Polarlicht kriecht,
-  der GPU-Aufwand bleibt minimal
+  scheitert. Adaptive Kadenz: 30 fps bei schnellen Effekten
+  (Schnee, Regen, Glühwürmchen), 15 fps bei langsamen Szenen —
+  beides günstig, weil der GL-Kompositing-Pfad erzwungen wird
+  (`GSK_RENDERER=gl`: GTKs Vulkan-Pfad kostete gemessen ~11 ms
+  pro Frame allein für die API-übergreifende Synchronisation;
+  dieselbe Szene rendert ohne ihn in ~1 ms) und der Noise-Hash
+  des Shaders reine ALU-Arbeit ist
 - **Automatische Pause**: Sobald ein Fenster im Vollbild läuft
   (Spiele, Videos), friert die Animation auf null GPU-Kosten ein —
   erkannt über `zwlr_foreign_toplevel_v1` auf einer zweiten
@@ -32,6 +37,12 @@ Layer-Shell-Compositor: heute labwc, später Odin.
   Effekt-Editor in ragnar-settings schreibt die Datei und seine
   GL-Vorschau rendert exakt das unter
   `/usr/share/ragnar-livewall/` installierte GLSL
+- **Effekte live nachgeladen**: die Effekt-ini wird im laufenden
+  Prozess binnen einer Sekunde neu gelesen — die Uniforms werden
+  ohnehin pro Frame hochgeladen, neue Effekte blenden also ohne
+  Neustart und ohne Schwarzblitz ein. Dieselbe Prüfung wertet um
+  Mitternacht die Jahreszeit-Überlagerung neu aus: ein Festtags-
+  Effekt erscheint und verschwindet von selbst
 - Kein Tastaturfokus, kein Fensterrahmen — reines Hintergrundbild
 
 ## Benutzung

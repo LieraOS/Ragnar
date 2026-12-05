@@ -10,7 +10,7 @@
 // Under the GLArea sits a GtkPicture with the same image — if
 // GL initialisation fails the area hides itself and the static
 // picture remains. auto_render is off; the scene calls
-// set_time() at its 15 fps tick, which is the only redraw
+// set_time() at its 30 fps tick, which is the only redraw
 // trigger (zero work while the fullscreen watcher is paused).
 
 use std::cell::{Cell, RefCell};
@@ -54,9 +54,9 @@ struct Gl {
     prog: Cell<u32>,
     tex: Cell<u32>,
     uni: RefCell<Uni>,
-    /// Effect parameters for u_stars*/u_mist* — loaded once
-    /// from livewall-effects.ini; the daemon respawns us on
-    /// change, so no live reload is needed here.
+    /// Effect parameters — reloaded live when the ini or the
+    /// date changes (see scene.rs); the per-frame uniform upload
+    /// picks swaps up without any GL work.
     fx: RefCell<crate::effects::Fx>,
     /// Wallpaper dimensions for u_res (edit-rect pixel math).
     img: Cell<(i32, i32)>,
@@ -67,6 +67,10 @@ struct Gl {
     es: Cell<bool>,
     time: Cell<f32>,
     failed: Cell<bool>,
+    /// Perf instrumentation (RAGNAR_LIVEWALL_PERF=1): frame count,
+    /// accumulated GPU milliseconds — printed every 60 frames.
+    perf_n: Cell<u32>,
+    perf_ms: Cell<f64>,
     /// Downloaded wallpaper pixels — kept for texture upload.
     /// (width, height, rgba bytes, stride)
     pixels: RefCell<Option<PixelBuf>>,
@@ -180,6 +184,14 @@ impl GLWall {
             self.area.queue_render();
         }
     }
+
+    /// Swap the effect set live — the uniforms are uploaded per
+    /// frame anyway, so the new parameters simply appear in the
+    /// next frame: no respawn, no black flash, no lost state.
+    pub fn set_fx(&self, fx: crate::effects::Fx) {
+        *self.state.fx.borrow_mut() = fx;
+        self.area.queue_render();
+    }
 }
 
 /// All GL setup inside the realize handler where a context is
@@ -291,11 +303,22 @@ fn init_gl(area: &GLArea, st: &Rc<Gl>) -> Result<(), String> {
 }
 
 /// One frame: bind, set uniforms, draw the triangle.
+/// With RAGNAR_LIVEWALL_PERF=1 the draw is bracketed by glFinish
+/// pairs — a serialized pipeline, but an honest relative measure
+/// of the GPU cost per frame, printed every 60 frames.
 fn draw(st: &Rc<Gl>) {
     let uni = st.uni.borrow();
     let fx = st.fx.borrow();
     let (iw, ih) = st.img.get();
+    static PERF: OnceLock<bool> = OnceLock::new();
+    let perf = *PERF.get_or_init(|| std::env::var_os("RAGNAR_LIVEWALL_PERF").is_some());
     unsafe {
+        let t0 = if perf {
+            gl::Finish();
+            Some(std::time::Instant::now())
+        } else {
+            None
+        };
         gl::UseProgram(st.prog.get());
         gl::Uniform1f(uni.time, st.time.get());
         gl::Uniform2f(uni.res, iw as f32, ih as f32);
@@ -325,6 +348,21 @@ fn draw(st: &Rc<Gl>) {
             gl::DisableVertexAttribArray(st.a_pos.get() as u32);
         } else {
             gl::DrawArrays(gl::TRIANGLES, 0, 3);
+        }
+        if let Some(t0) = t0 {
+            gl::Finish();
+            let ms = t0.elapsed().as_secs_f64() * 1000.0;
+            st.perf_ms.set(st.perf_ms.get() + ms);
+            let n = st.perf_n.get() + 1;
+            st.perf_n.set(n);
+            if n % 60 == 0 {
+                eprintln!(
+                    "ragnar-livewall perf: {:.2} ms/frame GPU over {} frames",
+                    st.perf_ms.get() / 60.0,
+                    n
+                );
+                st.perf_ms.set(0.0);
+            }
         }
     }
 }

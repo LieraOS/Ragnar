@@ -44,3 +44,21 @@
 - [x] Shader-Quellen als installierte Dateien (include_str! ==
       .deb-Inhalt) — geteilt mit der GL-Vorschau in
       ragnar-settings
+- [x] 0.2.0 Performance-Überholung, messgetrieben
+      (GTX 1060, 2×1920×1200): GTK-Vulkan-Kompositing kostete
+      ~11 ms/Frame allein für die API-Synchronisation —
+      `GSK_RENDERER=gl` prozessintern erzwungen; sin-freier
+      ALU-Noise-Hash; verlustfreie Aurora-Band-Sprünge.
+      GPU-Last mit Aurora+Schnee auf beiden Monitoren:
+      vorher ~50–65 % bei 15 fps, nachher ~34 % bei 30 fps,
+      ~15 % bei nur Aurora. Nebeneffekt: die falsch
+      dimensionierte Swapchain des Vulkan-Pfads war auch der
+      schwarze Streifen hinter transparenten Panels — mit dem
+      Renderer-Wechsel verschwunden
+- [x] Effekte live nachgeladen: ini-mtime + Datum einmal pro
+      Sekunde geprüft, Effekt-Set im Prozess getauscht — kein
+      Respawn, kein Schwarzblitz; die Jahreszeit-Überlagerung
+      wertet um Mitternacht selbst neu aus
+- [x] Adaptive Bildkadenz: 30 fps bei Niederschlag oder
+      Glühwürmchen, 15 fps bei langsamen Szenen (Frame-Skip
+      im selben Tick)

@@ -32,8 +32,18 @@ uniform float u_edit;         // 0 none, 1 glow, 2 stars,
 in vec2 v_uv;
 out vec4 fragColor;
 
+// Sin-free hash (Hoskins-style): sin is an SFU op with a
+// quarter of the FMA throughput and this shader evaluates it
+// hundreds of times per pixel. Pure-ALU fract folding is
+// statistically indistinguishable for noise purposes.
 float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+// Triangle wave — sine-shaped sway without the SFU cost.
+float tri(float x) {
+    return abs(fract(x) * 2.0 - 1.0) * 2.0 - 1.0;
 }
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -114,7 +124,7 @@ float snow_in(vec2 uv, vec4 rect, float t) {
         float h2 = hash(vec2(fi, 3.71));
         float h3 = hash(vec2(fi, 11.9));
         float y = fract(h2 + t * u_snow.y * (0.03 + 0.05 * h3));
-        float x = fract(h1 + 0.04 * sin(t * (0.4 + h3) + fi * 1.7));
+        float x = fract(h1 + 0.04 * tri(t * (0.4 + h3) * 0.159 + fi * 0.27));
         float sz = 0.004 + 0.008 * h3;
         n += smoothstep(sz, sz * 0.35, length(r - vec2(x, y)));
     }
@@ -203,13 +213,21 @@ void main() {
         float xm  = smoothstep(R.x - 0.02, R.x + 0.02, uv.x)
                   * smoothstep(R.x + R.z + 0.02, R.x + R.z - 0.02, uv.x);
         float we  = R.y + 0.38 * R.w;
-        vec3 glow = aurora(vec2(uv.x, ap), t)
-                  * smoothstep(0.30, 0.55, ap)
-                  * (0.35 + 0.65 * smoothstep(0.05, 0.20, lum));
-        vec3 refl = aurora(vec2(uv.x, apm), t)
-                  * smoothstep(we, we + 0.04 * R.w, uv.y)
-                  * (1.0 - smoothstep(we + 0.10 * R.w, we + 0.45 * R.w, uv.y))
-                  * 0.42;
+        // The two aurora() evaluations are the shader's most
+        // expensive work, and each is exactly zero outside its
+        // horizontal band — the gates are smoothsteps that hit
+        // hard zero. Skipping the dead half mathematically
+        // changes nothing; it just stops paying for it.
+        vec3 glow = vec3(0.0), refl = vec3(0.0);
+        if (ap > 0.30)
+            glow = aurora(vec2(uv.x, ap), t)
+                 * smoothstep(0.30, 0.55, ap)
+                 * (0.35 + 0.65 * smoothstep(0.05, 0.20, lum));
+        if (uv.y > we && uv.y < we + 0.45 * R.w)
+            refl = aurora(vec2(uv.x, apm), t)
+                 * smoothstep(we, we + 0.04 * R.w, uv.y)
+                 * (1.0 - smoothstep(we + 0.10 * R.w, we + 0.45 * R.w, uv.y))
+                 * 0.42;
         col += (glow + refl) * u_aurora.x * xm;
     }
     // Edit highlight lives outside the enable gates — the user

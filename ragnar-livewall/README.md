@@ -14,8 +14,12 @@ any layer-shell compositor: labwc today, Odin later.
 - Procedural aurora rendered in an OpenGL fragment shader
   (fbm-noise curtains with drifting ray striations) on a
   GtkGLArea — falls back to the static picture if GL init
-  fails. 15 fps is enough: a real aurora crawls, so the GPU
-  cost stays negligible
+  fails. Adaptive cadence: 30 fps while fast effects (snow,
+  rain, fireflies) run, 15 fps for slow scenes — both cheap,
+  because the GL compositing path is forced (`GSK_RENDERER=gl`:
+  GTK's Vulkan path cost ~11 ms/frame in cross-API sync alone,
+  measured; the whole scene renders in ~1 ms without it) and
+  the shader's noise hash is pure ALU
 - **Automatic pause**: when any toplevel window goes fullscreen
   (games, video) the animation freezes to zero GPU cost, detected
   via `zwlr_foreign_toplevel_v1` on a second Wayland connection
@@ -29,6 +33,11 @@ any layer-shell compositor: labwc today, Odin later.
   effects editor in
   ragnar-settings writes the file and its GL preview runs the
   very GLSL installed under `/usr/share/ragnar-livewall/`
+- **Hot effect reload**: the effects ini is re-read in-process
+  within a second of any change — uniforms upload per frame
+  anyway, so new effects fade in with no respawn and no black
+  flash. The same check re-evaluates the seasonal overlay at
+  midnight: a festival effect appears and vanishes by itself
 - No keyboard focus, no window frame — pure wallpaper
 
 ## Usage

@@ -48,6 +48,16 @@ const CSS: &str = "
 ";
 
 fn main() {
+    // GTK 4.16+ prefers its Vulkan renderer, and compositing a
+    // GtkGLArea through Vulkan costs a cross-API sync per frame —
+    // measured at ~11 ms/frame on GTX 1060 while the pure GL path
+    // renders the same scene in ~0.7 ms. The scene here is one
+    // textured quad plus a few lamp overlays: exactly what the GL
+    // renderer does best. Force it unless the user already picked
+    // a renderer; must happen before GTK initialises.
+    if std::env::var_os("GSK_RENDERER").is_none() {
+        unsafe { std::env::set_var("GSK_RENDERER", "gl") };
+    }
     let image = image_arg();
     let app = Application::builder()
         .application_id("org.lieraos.ragnar.LiveWall")
@@ -104,6 +114,13 @@ fn build_ui(app: &Application, image: &str) {
         for e in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
             window.set_anchor(e, true);
         }
+        // -1 is the protocol's documented sentinel for "ignore other
+        // surfaces' exclusive zones": a panel must not squeeze the
+        // wallpaper upward — it has to continue behind transparent
+        // panels, exactly like swaybg behaves. Without this the
+        // compositor shrinks the surface to the panel's top edge and
+        // the strip behind a transparent taskbar shows bare black.
+        window.set_exclusive_zone(-1);
         window.set_keyboard_mode(KeyboardMode::None);
         window.set_monitor(Some(&mon));
         window.present();

@@ -39,3 +39,17 @@
       shadows joined in 0.1.2 — same uniform mechanism
 - [x] Shader sources as installed files (include_str! == deb
       payload) — shared with the ragnar-settings GL preview
+- [x] 0.2.0 performance overhaul, measurement-driven
+      (GTX 1060, 2×1920×1200): GTK Vulkan compositing cost
+      ~11 ms/frame in cross-API sync — forced `GSK_RENDERER=gl`
+      inside the process; sin-free ALU noise hash; lossless
+      aurora band branches. GPU load with aurora+snow on both
+      monitors: ~50–65 % at 15 fps before, ~34 % at 30 fps after,
+      ~15 % aurora-only. Side effect: the Vulkan path's mis-sized
+      swapchain was also the black strip behind transparent
+      panels — gone with the renderer switch
+- [x] Hot effect reload: ini mtime + date polled once a second,
+      effect set swapped in-process — no respawn, no black flash;
+      seasonal overlay re-evaluates itself at midnight
+- [x] Adaptive frame cadence: 30 fps with precipitation or
+      fireflies, 15 fps for slow scenes (frame skip, same tick)
