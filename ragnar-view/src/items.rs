@@ -187,7 +187,7 @@ pub fn open(item: &Item) {
 /// Launch a file's default application. `.desktop` entries are
 /// executed via `DesktopAppInfo` — opening them would just show
 /// the file in a text editor.
-fn launch(f: &gio::File) {
+pub(crate) fn launch(f: &gio::File) {
     if let Some(path) = f.path() {
         if path.extension().is_some_and(|e| e == "desktop") {
             if let Some(app) = gio::DesktopAppInfo::from_filename(&path) {

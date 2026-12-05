@@ -86,8 +86,25 @@ pub fn file(s: &Rc<Surface>, parent: &impl IsA<gtk4::Widget>, pos: (f64, f64), i
     // GTK's popover menu measure ~13 px short, which forces scrolling.
     let menu = gio::Menu::new();
 
+    // Open honours the selection: when the clicked icon is part of
+    // a multi-selection, every selected file opens — three marked
+    // documents must become three editor tabs, not one. Ids of
+    // files are their URIs, so no lookup is needed; special icons
+    // (home/trash/mounts) fall back to the single-item path.
+    let sel_ids: Vec<String> = s.sel.borrow().iter().cloned().collect();
+    let multi = sel_ids.len() > 1 && sel_ids.contains(&item.id());
     let it = item.clone();
-    action(&group, "open", move || items::open(&it));
+    action(&group, "open", move || {
+        if multi {
+            for id in &sel_ids {
+                if id.contains("://") {
+                    crate::items::launch(&gio::File::for_uri(id));
+                }
+            }
+        } else {
+            items::open(&it);
+        }
+    });
     menu.append(Some(&tr("Open")), Some("ctx.open"));
     if let Some(f) = &item.file {
         if prefs.shows("open-with") {
