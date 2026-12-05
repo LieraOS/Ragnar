@@ -172,3 +172,33 @@ msgstr "Änderungen verwerfen"
 
 msgid "Save and close"
 msgstr "Speichern und schließen"
+
+msgid "Next"
+msgstr "Weiter"
+
+msgid "Previous"
+msgstr "Zurück"
+
+msgid "Find…"
+msgstr "Suchen…"
+
+msgid "Later"
+msgstr "Später"
+
+msgid "Restart editor?"
+msgstr "Editor neu starten?"
+
+msgid "Restart now"
+msgstr "Jetzt neu starten"
+
+msgid "The new language applies after the editor restarts. Restart now?"
+msgstr "Die neue Sprache gilt nach einem Neustart des Editors. Jetzt neu starten?"
+
+msgid "The new language applies after the editor restarts. Unsaved documents will be lost — save them first."
+msgstr "Die neue Sprache gilt nach einem Neustart des Editors. Ungespeicherte Dokumente gehen verloren — speichern Sie sie zuerst."
+
+msgid "Line"
+msgstr "Zeile"
+
+msgid "Column"
+msgstr "Spalte"

@@ -26,3 +26,16 @@ pub fn init() {
     bind_textdomain_codeset("ragnar-edit", "UTF-8").expect("codeset");
     textdomain("ragnar-edit").expect("textdomain");
 }
+
+/// Switches the display language at runtime. glibc's gettext
+/// re-evaluates LANGUAGE on every lookup once the locale is
+/// refreshed — proven behaviour, not hope. An empty `lang` means
+/// "follow the system": the variable disappears entirely.
+pub fn apply(lang: &str) {
+    if lang.is_empty() {
+        std::env::remove_var("LANGUAGE");
+    } else {
+        std::env::set_var("LANGUAGE", lang);
+    }
+    setlocale(LocaleCategory::LcAll, "");
+}

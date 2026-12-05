@@ -11,7 +11,13 @@ Copyright (C) 2026 Jörg Schröder — GPL-3.0-or-later.
   with dirty indicators, status bar (Line / Column)
 - Syntax highlighting for C/C++, Python, JS/TS, JSON, XML, HTML,
   Bash, CMake, Dockerfile, YAML, CSS, Markdown, INI, Rust, PHP, SQL
-- Find & Replace with match-case, whole-word and search across all tabs
+- Standalone Find (Ctrl+F) with incremental search-as-you-type, stepping
+  via Enter/Shift-Enter and an all-tabs option
+- Find & Replace (Ctrl+H) with match-case, whole-word and search across all tabs;
+  replace-all honours the options and counts exactly what it replaces
+- Unicode-safe search — correct positions for umlauts and multibyte text
+- Line-number gutter with live toggle in the settings
+- Honest undo: deletion chains coalesce, the dirty star clears at the savepoint
 - Undo/redo, cut/copy/paste, zoom, printing
 - Chunked background file loading, binary detection
 - RTF → plain-text import, PDF read-only text extraction

@@ -9,7 +9,12 @@ use std::rc::Rc;
 use crate::settings::Settings;
 
 /// Shows the settings window; `on_change` fires after every edit.
-pub fn open(parent: &gtk4::Window, s: Rc<std::cell::RefCell<Settings>>, on_change: Rc<dyn Fn()>) {
+pub fn open(
+    parent: &gtk4::Window,
+    s: Rc<std::cell::RefCell<Settings>>,
+    on_change: Rc<dyn Fn()>,
+    on_lang: Rc<dyn Fn()>,
+) {
     let w = gtk4::Window::new();
     w.set_title(Some(&gettextrs::gettext("Settings")));
     w.set_transient_for(Some(parent));
@@ -112,10 +117,25 @@ pub fn open(parent: &gtk4::Window, s: Rc<std::cell::RefCell<Settings>>, on_chang
     r.append(&combo);
     list.append(&r);
     {
-        let s = s.clone();
+        let (s, oc) = (s.clone(), on_change.clone());
+        let (parent2, ol) = (parent.clone(), on_lang.clone());
+        let w2 = w.clone();
         combo.connect_selected_notify(move |c| {
-            s.borrow_mut().lang = ["", "en", "de"][c.selected() as usize].to_string();
+            let newlang = ["", "en", "de"][c.selected() as usize].to_string();
+            if s.borrow().lang == newlang {
+                return;
+            }
+            s.borrow_mut().lang = newlang.clone();
             crate::settings::save(&s.borrow());
+            // Instant switch, no restart: refresh the locale, rebuild
+            // the main window's texts, then rebuild this very dialog
+            // so its own rows speak the new language too.
+            crate::i18n::apply(&newlang);
+            ol();
+            let (s2, oc2, ol2, p2) =
+                (s.clone(), oc.clone(), ol.clone(), parent2.clone());
+            w2.close();
+            open(&p2, s2, oc2, ol2);
         });
     }
 

@@ -49,7 +49,7 @@ fn key(page: &adw::TabPage) -> usize {
 /// Adds a fresh, empty tab and returns its editor + page.
 pub fn add(t: &Tabs, font: &str, wrap: bool, lnum: bool) -> (Rc<Editor>, adw::TabPage) {
     let ed = editor::new(font, wrap, lnum);
-    let page = t.view.append(&ed.scrolled);
+    let page = t.view.append(&ed.root);
     let n = *t.untitled.borrow();
     page.set_title(&format!(
         "{}{}",
@@ -87,14 +87,20 @@ pub fn retitle(page: &adw::TabPage, path: &std::path::Path) {
 
 /// Refreshes the dirty indicator on a page (adw dot).
 pub fn set_dirty_indicator(page: &adw::TabPage, dirty: bool) {
+    // The adwaita attention dot is too easy to miss — the classic
+    // editor star in the title is not. Idempotent by construction:
+    // the marker is stripped before it is (re-)applied.
+    let t = page.title().to_string();
+    let clean = t.strip_prefix("* ").unwrap_or(t.as_str());
+    if dirty {
+        page.set_title(&format!("* {}", clean));
+    } else {
+        page.set_title(clean);
+    }
     page.set_needs_attention(dirty);
 }
 
 /// Closes the page and forgets its editor.
-pub fn close(t: &Tabs, page: &adw::TabPage) {
-    t.editors.borrow_mut().remove(&key(page));
-    t.view.close_page(page);
-}
 
 /// Iterates all open (editor, page) pairs — used by multi-tab search
 /// and autosave.
@@ -107,4 +113,16 @@ pub fn all(t: &Tabs) -> Vec<(Rc<Editor>, adw::TabPage)> {
         }
     }
     v
+}
+
+/// Shows or clears the search-hit marker on a tab: when an
+/// all-tabs search lights up matches inside a document, its tab
+/// carries a small magnifier so hits in background tabs are
+/// visible at a glance.
+pub fn set_hit_indicator(page: &adw::TabPage, has_hits: bool) {
+    if has_hits {
+        page.set_indicator_icon(Some(&gtk4::gio::ThemedIcon::new("edit-find-symbolic")));
+    } else {
+        page.set_indicator_icon(None::<&gtk4::gio::Icon>);
+    }
 }

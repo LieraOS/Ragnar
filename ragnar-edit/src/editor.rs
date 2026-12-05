@@ -18,16 +18,29 @@ struct Op {
 }
 
 pub struct Editor {
+    /// The tab-page child: gutter plus scrolled view side by side.
+    pub root: gtk4::Box,
     pub scrolled: gtk4::ScrolledWindow,
+    pub gutter: gtk4::DrawingArea,
     pub view: gtk4::TextView,
     pub path: RefCell<Option<PathBuf>>,
     pub dirty: Rc<RefCell<bool>>,
+    /// A tab being filled asynchronously counts as taken — without
+    /// this, three files opened at once race for the same fresh tab.
+    pub reserved: RefCell<bool>,
+    /// True when the content was extracted from rtf/pdf rather than
+    /// loaded losslessly — saving must not silently destroy the
+    /// formatted original, so the first save becomes a save-as.
+    pub imported: RefCell<bool>,
     undo: RefCell<Vec<Op>>,
     redo: RefCell<Vec<Op>>,
     /// Guards against recording ops triggered by undo/redo itself.
     applying: Rc<RefCell<bool>>,
     /// Coalesces consecutive single-direction edits into one step.
     last_inserted: RefCell<Option<bool>>,
+    /// Undo depth at the last save — None for never-saved documents.
+    /// The dirty star is honest when this matches the live depth.
+    pub saved_depth: RefCell<Option<usize>>,
     pub on_dirty: Rc<RefCell<Box<dyn Fn()>>>,
     pub on_cursor: Rc<RefCell<Box<dyn Fn()>>>,
     /// Fires once per file URI dropped onto the view.
@@ -48,17 +61,26 @@ pub fn new(font: &str, wrap: bool, line_numbers_visible: bool) -> Rc<Editor> {
     scrolled.set_hexpand(true);
     scrolled.set_vexpand(true);
     scrolled.set_child(Some(&view));
-    let _ = line_numbers_visible; // drawn by the gutter-less view; kept for API parity
+    let gutter = crate::gutter::new(&view, &scrolled);
+    gutter.set_visible(line_numbers_visible);
+    let root = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    root.append(&gutter);
+    root.append(&scrolled);
 
     let ed = Rc::new(Editor {
+        root,
         scrolled,
+        gutter,
         view: view.clone(),
         path: RefCell::new(None),
         dirty: Rc::new(RefCell::new(false)),
+        reserved: RefCell::new(false),
+        imported: RefCell::new(false),
         undo: RefCell::new(Vec::new()),
         redo: RefCell::new(Vec::new()),
         applying: Rc::new(RefCell::new(false)),
         last_inserted: RefCell::new(None),
+        saved_depth: RefCell::new(None),
         on_dirty: Rc::new(RefCell::new(Box::new(|| {}))),
         on_cursor: Rc::new(RefCell::new(Box::new(|| {}))),
         on_drop_file: Rc::new(RefCell::new(Box::new(|_| {}))),
@@ -77,7 +99,6 @@ pub fn new(font: &str, wrap: bool, line_numbers_visible: bool) -> Rc<Editor> {
             // Drag & drop of files inserts "file://…" lines through the
             // TextView's built-in handler — intercept them and open the
             // files instead of pasting the URI into the document.
-            if text.len() > 8 {}
             if let Some(files) = uri_files(text) {
                 glib::signal::signal_stop_emission_by_name(buf, "insert-text");
                 for p in files {
@@ -116,9 +137,32 @@ pub fn new(font: &str, wrap: bool, line_numbers_visible: bool) -> Rc<Editor> {
                 return;
             }
             let txt = buf.text(start, end, true).to_string();
+            let off = start.offset();
+            if *ed2.last_inserted.borrow() == Some(false) && !txt.contains('\n') {
+                if let Some(op) = ed2.undo.borrow_mut().last_mut() {
+                    // Backspace chain: the new slice ends where the
+                    // previous one began — prepend in reading order.
+                    if !op.inserted && off + txt.chars().count() as i32 == op.offset {
+                        let mut merged = txt.clone();
+                        merged.push_str(&op.text);
+                        op.text = merged;
+                        op.offset = off;
+                        ed2.redo.borrow_mut().clear();
+                        mark_dirty(&ed2);
+                        return;
+                    }
+                    // Forward-delete chain: same start, append.
+                    if !op.inserted && off == op.offset {
+                        op.text.push_str(&txt);
+                        ed2.redo.borrow_mut().clear();
+                        mark_dirty(&ed2);
+                        return;
+                    }
+                }
+            }
             *ed2.last_inserted.borrow_mut() = Some(false);
             ed2.undo.borrow_mut().push(Op {
-                offset: start.offset(),
+                offset: off,
                 text: txt,
                 inserted: false,
             });
@@ -248,8 +292,14 @@ fn percent_decode(s: &str) -> String {
 }
 
 fn mark_dirty(ed: &Rc<Editor>) {
-    if !*ed.dirty.borrow() {
-        *ed.dirty.borrow_mut() = true;
+    // The star is a derived truth, not a one-way latch: undoing
+    // every edit back to the saved state clears it again.
+    let now = match *ed.saved_depth.borrow() {
+        Some(sd) => ed.undo.borrow().len() != sd,
+        None => !ed.undo.borrow().is_empty(),
+    };
+    if now != *ed.dirty.borrow() {
+        *ed.dirty.borrow_mut() = now;
         (ed.on_dirty.borrow())();
     }
 }
@@ -261,7 +311,16 @@ pub fn set_text(ed: &Rc<Editor>, text: &str) {
     ed.undo.borrow_mut().clear();
     ed.redo.borrow_mut().clear();
     *ed.dirty.borrow_mut() = false;
+    *ed.saved_depth.borrow_mut() = Some(0);
     *ed.last_inserted.borrow_mut() = None;
+}
+
+/// Records the current undo depth as the savepoint and closes the
+/// coalescing chain — saving must freeze the boundary so the depth
+/// stays a truthful document-state identifier.
+pub fn finalize_savepoint(ed: &Rc<Editor>) {
+    *ed.last_inserted.borrow_mut() = None;
+    *ed.saved_depth.borrow_mut() = Some(ed.undo.borrow().len());
 }
 
 /// Reverts `undo`-top and pushes it on the redo stack.
@@ -317,6 +376,7 @@ fn apply(ed: &Rc<Editor>, is_undo: bool) {
         ed.undo.borrow_mut().push(inverse);
     }
     *ed.last_inserted.borrow_mut() = None;
+    mark_dirty(ed);
 }
 
 /// Cursor position as 1-based (line, column) for the status bar.

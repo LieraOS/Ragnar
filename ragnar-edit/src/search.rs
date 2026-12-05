@@ -31,51 +31,27 @@ pub fn clear(buf: &gtk4::TextBuffer) {
     }
 }
 
-/// Tags every literal match in `buf`, returns the count.
+/// Tags every match in `buf`, returns the count. Positions come
+/// from the unicode-safe core: what gets tagged is exactly what
+/// replacement will touch — byte tricks belong to the past.
 pub fn tag_all(buf: &gtk4::TextBuffer, needle: &str, case: bool, word: bool) -> usize {
     clear(buf);
     if needle.is_empty() {
         return 0;
     }
     let tag = find_tag(buf);
-    let (mut it, end) = buf.bounds();
-    let hay = buf.text(&it, &end, true).to_string();
-    let (h, n) = if case {
-        (hay.clone(), needle.to_string())
-    } else {
-        (hay.to_lowercase(), needle.to_lowercase())
-    };
-    let mut count = 0;
-    let mut off = 0usize;
-    while let Some(p) = h[off..].find(&n) {
-        let a = off + p;
-        let b = a + n.len();
-        if word && !word_boundary(&h, a, b) {
-            off = a + 1;
-            continue;
-        }
-        let ca = a + h[..a].chars().count() - a; // bytes→chars
-        let sa = h[..a].chars().count() as i32;
-        let sb = sa + h[a..b].chars().count() as i32;
-        let _ = ca;
-        let mut i1 = buf.iter_at_offset(sa);
-        let i2 = buf.iter_at_offset(sb);
-        buf.apply_tag(&tag, &mut i1, &i2);
-        if count == 0 {
+    let (s, e) = buf.bounds();
+    let hay = buf.text(&s, &e, true).to_string();
+    let hits = crate::searchcore::find_all(&hay, needle, case, word);
+    for (i, h) in hits.iter().enumerate() {
+        let i1 = buf.iter_at_offset(h.start as i32);
+        let i2 = buf.iter_at_offset(h.end as i32);
+        buf.apply_tag(&tag, &i1, &i2);
+        if i == 0 {
             buf.select_range(&i1, &i2);
-            it = i1;
         }
-        count += 1;
-        off = b;
     }
-    count
-}
-
-fn word_boundary(h: &str, a: usize, b: usize) -> bool {
-    let ident = |c: char| c.is_alphanumeric() || c == '_';
-    let prev_ok = h[..a].chars().last().map_or(true, |c| !ident(c));
-    let next_ok = h[b..].chars().next().map_or(true, |c| !ident(c));
-    prev_ok && next_ok
+    hits.len()
 }
 
 /// Opens the Find & Replace dialog bound to `tabs`.
@@ -154,13 +130,14 @@ pub fn open(parent: &gtk4::Window, tabs: Rc<Tabs>, set_status: Rc<dyn Fn(String)
             let mut hits = 0usize;
             if all.is_active() {
                 for (ed, page) in tabs::all(&tabs) {
-                    hits += tag_all(
+                    let n = tag_all(
                         &ed.view.buffer(),
                         &needle,
                         case.is_active(),
                         word.is_active(),
                     );
-                    let _ = page;
+                    tabs::set_hit_indicator(&page, n > 0);
+                    hits += n;
                 }
             } else if let Some((ed, page)) = tabs::current(&tabs) {
                 hits += tag_all(
@@ -169,7 +146,9 @@ pub fn open(parent: &gtk4::Window, tabs: Rc<Tabs>, set_status: Rc<dyn Fn(String)
                     case.is_active(),
                     word.is_active(),
                 );
-                let _ = page;
+                for (_, p) in tabs::all(&tabs) {
+                    tabs::set_hit_indicator(&p, p == page);
+                }
             }
             let msg = format!("{} {}", hits, gettextrs::gettext("matches"));
             status.set_text(&msg);
@@ -202,12 +181,13 @@ pub fn open(parent: &gtk4::Window, tabs: Rc<Tabs>, set_status: Rc<dyn Fn(String)
         });
     }
     {
-        let (tabs, status, find, repl, case_cb) = (
+        let (tabs, status, find, repl, case_cb, word_cb) = (
             tabs.clone(),
             status.clone(),
             find.clone(),
             repl.clone(),
             case_cb.clone(),
+            word_cb.clone(),
         );
         b_all.connect_clicked(move |_| {
             let needle = find.text().to_string();
@@ -217,14 +197,18 @@ pub fn open(parent: &gtk4::Window, tabs: Rc<Tabs>, set_status: Rc<dyn Fn(String)
                 let buf = ed.view.buffer();
                 let (s, e) = buf.bounds();
                 let hay = buf.text(&s, &e, true).to_string();
-                let (h, n) = if case_cb.is_active() {
-                    (hay.clone(), needle.clone())
-                } else {
-                    (hay.to_lowercase(), needle.to_lowercase())
-                };
-                total += h.matches(&n).count();
-                if !needle.is_empty() {
-                    let newt = hay.replace(&needle, &rep); // case-sensitive replace honours raw text
+                if needle.is_empty() {
+                    continue;
+                }
+                let (newt, n) = crate::searchcore::replace_all(
+                    &hay,
+                    &needle,
+                    &rep,
+                    case_cb.is_active(),
+                    word_cb.is_active(),
+                );
+                if n > 0 {
+                    total += n;
                     editor::set_text(&ed, &newt);
                     *ed.dirty.borrow_mut() = true;
                 }
@@ -232,8 +216,14 @@ pub fn open(parent: &gtk4::Window, tabs: Rc<Tabs>, set_status: Rc<dyn Fn(String)
             status.set_text(&format!("{} {}", total, gettextrs::gettext("replacements")));
         });
     }
-    b_close.connect_clicked(move |b| {
-        b.root().and_downcast::<gtk4::Window>().unwrap().close();
-    });
+    {
+        let tabs2 = tabs.clone();
+        b_close.connect_clicked(move |b| {
+            for (_, p) in tabs::all(&tabs2) {
+                tabs::set_hit_indicator(&p, false);
+            }
+            b.root().and_downcast::<gtk4::Window>().unwrap().close();
+        });
+    }
     dlg.present();
 }
