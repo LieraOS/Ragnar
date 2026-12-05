@@ -31,6 +31,9 @@ Copyright (C) 2026 Jörg Schröder — GPL-3.0-or-later.
   Dialoge und Tab-Titel wechseln ohne Neustart
 - Rückgängig/Wiederholen, Ausschneiden/Kopieren/Einfügen, Zoom,
   Drucken
+- Progressives Laden großer Dateien: die erste Seite erscheint in
+  Millisekunden, der Rest strömt mit ehrlicher Prozentanzeige nach —
+  Speichern ist gesperrt, solange ein Dokument unvollständig ist
 - Hintergrundladen großer Dateien in Stücken, Binärerkennung
 - RTF → Klartext-Import, PDF-Textextraktion (nur lesend)
 - Einstellungen: dunkles Thema, Schrift, Zeilenumbruch,

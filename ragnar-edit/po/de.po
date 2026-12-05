@@ -202,3 +202,9 @@ msgstr "Zeile"
 
 msgid "Column"
 msgstr "Spalte"
+
+msgid "Loading"
+msgstr "Lade"
+
+msgid "Still loading — saving is possible when complete"
+msgstr "Lädt noch — Speichern ist möglich, wenn vollständig"

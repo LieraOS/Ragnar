@@ -26,6 +26,9 @@ Copyright (C) 2026 Jörg Schröder — GPL-3.0-or-later.
 - Language switching applies instantly in the running window —
   menus, dialogs and tab titles retranslate without a restart
 - Undo/redo, cut/copy/paste, zoom, printing
+- Progressive streaming load for huge files: the first page shows
+  in milliseconds, the rest flows in with an honest percentage —
+  saving is locked while a document is incomplete
 - Chunked background file loading, binary detection
 - RTF → plain-text import, PDF read-only text extraction
 - Settings: dark theme, font, word wrap, auto-save interval, language

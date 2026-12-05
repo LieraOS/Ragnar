@@ -102,10 +102,8 @@ pub fn load_into_tab(tabs: &Rc<Tabs>, path: PathBuf, set_status: Rc<dyn Fn(Strin
     let tabs2 = tabs.clone();
     glib::timeout_add_local(Duration::from_millis(60), move || match rx.try_recv() {
         Ok(Ok(loaded)) => {
-            editor::set_text(&ed, &loaded.text);
             *ed.imported.borrow_mut() = loaded.imported;
             *ed.path.borrow_mut() = Some(path.clone());
-            *ed.reserved.borrow_mut() = false;
             // The user just dropped or opened this file — of course
             // they want to look at it. Dropping three files lands
             // on the last one, exactly as the gesture implies.
@@ -116,8 +114,7 @@ pub fn load_into_tab(tabs: &Rc<Tabs>, path: PathBuf, set_status: Rc<dyn Fn(Strin
                 .and_then(|e| e.to_str())
                 .map(highlight::from_ext)
                 .unwrap_or(highlight::Lang::Plain);
-            highlight::apply(&ed.view.buffer(), lang);
-            set_status(format!("{} {}", gettext("Opened"), path.display()));
+            fill_progressive(&ed, loaded.text, lang, path.clone(), set_status.clone());
             glib::ControlFlow::Break
         }
         Ok(Err(_)) => {
@@ -142,6 +139,13 @@ pub fn save(
     let Some((ed, page)) = tabs::current(tabs) else {
         return;
     };
+    // A streaming document is a partial document — saving it now
+    // would silently truncate the original on disk. Refuse until
+    // the loader declares the text complete.
+    if *ed.reserved.borrow() {
+        set_status(gettext("Still loading — saving is possible when complete"));
+        return;
+    }
     if let Some(p) = ed.path.borrow().clone() {
         if !ask && !*ed.imported.borrow() && save_editor(&ed, &p).is_ok() {
             crate::editor::finalize_savepoint(&ed);
@@ -223,4 +227,80 @@ fn save_pending(w: &gtk4::Window, mut pending: Vec<(Rc<editor::Editor>, adw::Tab
         }
         // cancelled → abort the whole close, window stays open
     });
+}
+
+/// Small documents appear in one shot; monsters stream in slices
+/// so the first page is visible in milliseconds while the rest
+/// flows through the main loop in time-bounded chunks. Measured
+/// truth on this machine: one giant insert of 168 MB costs the
+/// same ~8 s as the sum of slices — so slicing buys the visible
+/// immediacy for free. The buffer stays editable meanwhile, but
+/// `reserved` keeps the save path shut until the document is
+/// complete: saving a half-loaded file must be impossible.
+fn fill_progressive(
+    ed: &Rc<editor::Editor>,
+    text: String,
+    lang: highlight::Lang,
+    path: PathBuf,
+    set_status: Rc<dyn Fn(String)>,
+) {
+    const INSTANT: usize = 2 * 1024 * 1024;
+    if text.len() <= INSTANT {
+        editor::set_text(ed, &text);
+        *ed.reserved.borrow_mut() = false;
+        highlight::apply(&ed.view.buffer(), lang);
+        set_status(format!("{} {}", gettext("Opened"), path.display()));
+        return;
+    }
+    // First slice synchronously — the window opens WITH content.
+    let first_end = cut_at_line(&text, 256 * 1024);
+    crate::editor::insert_stream(ed, &text[..first_end]);
+
+    let ed2 = ed.clone();
+    let mut pos = first_end;
+    let total = text.len();
+    let mut text_opt = Some(text);
+    glib::timeout_add_local(Duration::from_millis(15), move || {
+        // Time-boxed pumping: ~12 ms of inserts per tick keeps the
+        // interface fluid while the stream pours.
+        let slice_deadline = std::time::Instant::now() + Duration::from_millis(12);
+        let txt = match text_opt.as_ref() {
+            Some(t) => t,
+            None => return glib::ControlFlow::Break,
+        };
+        while std::time::Instant::now() < slice_deadline && pos < txt.len() {
+            let end = cut_at_line(txt, (pos + 1024 * 1024).min(txt.len()));
+            crate::editor::insert_stream(&ed2, &txt[pos..end]);
+            pos = end;
+        }
+        if pos >= txt.len() {
+            drop(text_opt.take());
+            // Stream complete: now the document becomes honest —
+            // undo history clean, savepoint at zero, colour on.
+            crate::editor::finalize_load(&ed2);
+            *ed2.reserved.borrow_mut() = false;
+            highlight::apply(&ed2.view.buffer(), lang);
+            set_status(format!("{} {}", gettext("Opened"), path.display()));
+            glib::ControlFlow::Break
+        } else {
+            set_status(format!(
+                "{} {}%",
+                gettext("Loading"),
+                pos * 100 / total
+            ));
+            glib::ControlFlow::Continue
+        }
+    });
+}
+
+/// Advances `target` to the next line boundary — slices never
+/// start mid-line, so the visible text is never torn.
+fn cut_at_line(text: &str, target: usize) -> usize {
+    if target >= text.len() {
+        return text.len();
+    }
+    match text[target..].find('\n') {
+        Some(i) => target + i + 1,
+        None => text.len(),
+    }
 }

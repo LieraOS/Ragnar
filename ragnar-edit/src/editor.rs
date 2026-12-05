@@ -315,6 +315,25 @@ pub fn set_text(ed: &Rc<Editor>, text: &str) {
     *ed.last_inserted.borrow_mut() = None;
 }
 
+/// Inserts at the end of the buffer without touching the undo
+/// machinery — the streaming loader's only write path.
+pub fn insert_stream(ed: &Rc<Editor>, text: &str) {
+    *ed.applying.borrow_mut() = true;
+    let buf = ed.view.buffer();
+    let mut it = buf.end_iter();
+    buf.insert(&mut it, text);
+    *ed.applying.borrow_mut() = false;
+}
+
+/// The stream is complete: the document becomes honest — clean
+/// undo history, savepoint at zero, dirty flag down.
+pub fn finalize_load(ed: &Rc<Editor>) {
+    ed.undo.borrow_mut().clear();
+    ed.redo.borrow_mut().clear();
+    *ed.saved_depth.borrow_mut() = Some(0);
+    *ed.dirty.borrow_mut() = false;
+}
+
 /// Records the current undo depth as the savepoint and closes the
 /// coalescing chain — saving must freeze the boundary so the depth
 /// stays a truthful document-state identifier.
