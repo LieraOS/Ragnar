@@ -8,6 +8,18 @@ Formatunterstützung.
 
 [English version](README.md)
 
+## Ehrlicher Format-Status
+
+Verifiziert gegen echte Dateien (automatisierte Matrix in
+`tests/formats.rs`): PNG, JPEG, GIF, BMP, ICO, TIFF, TGA, PNM,
+QOI, DDS, HDR, EXR, WebP, farbfeld, XBM, XPM, PFM, Sun RAS, ORA,
+EPS, PSD, HEIC, AVIF, JPEG XL, DjVu, FITS. Bekannte
+Einschränkungen: Kamera-RAW-Dateien dekodieren derzeit nur zu
+ihrem eingebetteten Vorschaubild statt zur echten
+RAW-Entwicklung, und PSD-Dateien mit Zip-Kompression werden mit
+sauberer Fehlermeldung abgelehnt statt den Ladevorgang hängen zu
+lassen.
+
 ## Funktionen
 
 - **Dreispalten-Layout** — Dateibaum links, betrachtetes Bild in

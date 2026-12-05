@@ -10,8 +10,10 @@
   `supported_extensions()` aufnehmen, wenn ein Decoder läuft.
 - Animierte GIF/APNG: aktuell nur erstes Frame; Frame-Stepping
   ergänzen.
-- Die Pfade für DjVu/FITS/JXL/libraw/HEIF gegen echte Dateien
-  verifizieren — auf diesem Rechner gibt es keine
+- RAW-Zukunft entscheiden: echte RAW-Entwicklung oder ehrliche
+  "nur Vorschau"-Kennzeichnung (derzeit eingebettete Thumbnails).
+- MTV entscheiden: reparieren oder streichen (kein verlässliches
+  Magic, Relikt aus den 90ern).
   Testdateien, diese Formate sind ungetestet.
 - Skaliertes Dekodieren für Thumbnails (z. B. JPEG-DCT-
   Skalierung) statt Vollauflösung plus Verkleinerung.
@@ -26,3 +28,9 @@
   übernommen werden.
 - Paketplatzierung: entscheiden, ob ragnar-eye ins Core-Image
   oder als empfohlenes Standalone-Paket kommt.
+- Geschwindigkeit: Scrollen/Navigation ruckelt bei bestimmten
+  Formaten (große dekodierte Bilddaten) — Profiling und
+  Optimierung nötig.
+- Ehrlicher Hinweis: Weitere Fehler im Alltagseinsatz sind zu
+  erwarten, die derzeit nicht auf dem Schirm sind — sie werden
+  behoben, sobald sie auftauchen.

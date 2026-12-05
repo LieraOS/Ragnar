@@ -22,10 +22,17 @@ pub fn dir() -> PathBuf {
     d
 }
 
+/// Cache schema version — mixed into every key. The old keying
+/// (path+mtime+size alone) was provably wrong in practice: entries
+/// written by a broken decoder survive the fix forever, because the
+/// file never changes. Versioning invalidates them all at once.
+const CACHE_VERSION: u64 = 2;
+
 /// Content-stable cache key for a file.
 fn key(path: &str) -> Option<String> {
     let m = std::fs::metadata(path).ok()?;
     let mut h = std::collections::hash_map::DefaultHasher::new();
+    CACHE_VERSION.hash(&mut h);
     path.hash(&mut h);
     m.len().hash(&mut h);
     m.modified().ok().hash(&mut h);

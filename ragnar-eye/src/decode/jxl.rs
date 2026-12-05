@@ -34,7 +34,7 @@ struct JxlBasicInfo {
     preview_ysize: c_uint,
     intrinsic_xsize: c_uint,
     intrinsic_ysize: c_uint,
-    padding: [u8; 100],
+    padding: [u8; 256],
 }
 
 #[repr(C)]
@@ -96,9 +96,18 @@ fn lib() -> Result<&'static LibJxl, String> {
 }
 
 const JXL_STATUS_ERROR: c_int = 0;
-const JXL_STATUS_BASIC_INFO: c_int = 1;
+const JXL_STATUS_BASIC_INFO: c_int = 0x40;
+// Documented libjxl event constants: the decoder is a state machine.
+// BASIC_INFO/FULL_IMAGE are subscribable events (bit positions);
+// NEED_IMAGE_OUT_BUFFER is a mandatory status, returned regardless.
+// The earlier guess 0x400 for FULL_IMAGE was FRAME — single-frame
+// files complete either way, but the truth is 0x1000.
+// libjxl 0.11 shifted the enum: the buffer request arrives as 5,
+// not 4 — proven empirically: answering 5 with the buffer produces
+// FULL_IMAGE and real pixels; treating it as skippable spins forever.
 const JXL_STATUS_NEED_IMAGE_OUT_BUFFER: c_int = 5;
-const JXL_STATUS_FULL_IMAGE: c_int = 4;
+const JXL_STATUS_NEED_MORE_INPUT: c_int = 2;
+const JXL_STATUS_FULL_IMAGE: c_int = 0x1000;
 const JXL_TYPE_UINT8: c_uint = 2;
 
 /// Decode a .jxl file into RGBA8.
@@ -111,7 +120,8 @@ pub fn try_decode(path: &str) -> Result<Decoded, String> {
             return Err("JxlDecoderCreate failed".into());
         }
         let result = (|| {
-            // BASIC_INFO(1) | FULL_IMAGE(4) = 5
+            // Subscribe to the two events we drive on; the buffer
+            // handshake arrives as plain status, no subscription.
             if (api.subscribe)(dec, JXL_STATUS_BASIC_INFO | JXL_STATUS_FULL_IMAGE) != 0 {
                 return Err("subscribe failed".into());
             }
@@ -126,7 +136,9 @@ pub fn try_decode(path: &str) -> Result<Decoded, String> {
             };
             let mut info: JxlBasicInfo = std::mem::zeroed();
             let mut out = Vec::<u8>::new();
-            loop {
+            // Iteration cap: a hostile or broken file must never
+            // spin the machine forever.
+            for _ in 0..2000 {
                 match (api.process)(dec) {
                     JXL_STATUS_BASIC_INFO => {
                         if (api.basic_info)(dec, &mut info) != 0 {
@@ -134,6 +146,8 @@ pub fn try_decode(path: &str) -> Result<Decoded, String> {
                         }
                     }
                     JXL_STATUS_NEED_IMAGE_OUT_BUFFER => {
+                        // The documented handshake: the decoder asks,
+                        // only then is a buffer legal at all.
                         let mut size: usize = 0;
                         if (api.out_size)(dec, &fmt, &mut size) != 0 {
                             return Err("out_size failed".into());
@@ -150,10 +164,14 @@ pub fn try_decode(path: &str) -> Result<Decoded, String> {
                             rgba: out,
                         });
                     }
+                    JXL_STATUS_NEED_MORE_INPUT => {
+                        return Err("jxl input incomplete".into())
+                    }
                     JXL_STATUS_ERROR => return Err("jxl decode error".into()),
-                    _ => return Err("unexpected jxl status".into()),
+                    other => return Err(format!("unexpected jxl status {other}")),
                 }
             }
+            Err("jxl decode iteration cap".into())
         })();
         (api.destroy)(dec);
         result

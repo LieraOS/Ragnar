@@ -1,6 +1,6 @@
 [package]
 name = "ragnar-eye"
-version = "0.1.0"
+version = "0.7.0"
 edition = "2021"
 description = "Ragnar Eye — fast GTK4 image viewer (fast GTK4 image viewer)"
 license = "GPL-3.0-or-later"

@@ -26,13 +26,13 @@ struct LibDjVu {
     message_peek: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
     message_pop: unsafe extern "C" fn(*mut c_void),
     doc_create: unsafe extern "C" fn(*mut c_void, *const c_char, c_int) -> *mut c_void,
-    doc_release: unsafe extern "C" fn(*mut c_void),
-    doc_decoding_done: unsafe extern "C" fn(*mut c_void) -> c_int,
+    document_job: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
+    page_job: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
+    job_status: unsafe extern "C" fn(*mut c_void) -> c_int,
+    job_release: unsafe extern "C" fn(*mut c_void),
     page_create: unsafe extern "C" fn(*mut c_void, c_int) -> *mut c_void,
-    page_release: unsafe extern "C" fn(*mut c_void),
     page_width: unsafe extern "C" fn(*mut c_void) -> c_int,
     page_height: unsafe extern "C" fn(*mut c_void) -> c_int,
-    page_decoding_done: unsafe extern "C" fn(*mut c_void) -> c_int,
     format_create: unsafe extern "C" fn(c_int, c_uint, *const c_uint) -> *mut c_void,
     format_set_row_order: unsafe extern "C" fn(*mut c_void, c_int),
     format_set_y_direction: unsafe extern "C" fn(*mut c_void, c_int),
@@ -68,14 +68,14 @@ fn lib() -> Result<&'static LibDjVu, String> {
             message_wait: s!("ddjvu_message_wait"),
             message_peek: s!("ddjvu_message_peek"),
             message_pop: s!("ddjvu_message_pop"),
-            doc_create: s!("ddjvu_document_create"),
-            doc_release: s!("ddjvu_document_release"),
-            doc_decoding_done: s!("ddjvu_document_decoding_done"),
+            doc_create: s!("ddjvu_document_create_by_filename_utf8"),
+            document_job: s!("ddjvu_document_job"),
+            page_job: s!("ddjvu_page_job"),
+            job_status: s!("ddjvu_job_status"),
+            job_release: s!("ddjvu_job_release"),
             page_create: s!("ddjvu_page_create_by_pageno"),
-            page_release: s!("ddjvu_page_release"),
             page_width: s!("ddjvu_page_get_width"),
             page_height: s!("ddjvu_page_get_height"),
-            page_decoding_done: s!("ddjvu_page_decoding_done"),
             format_create: s!("ddjvu_format_create"),
             format_set_row_order: s!("ddjvu_format_set_row_order"),
             format_set_y_direction: s!("ddjvu_format_set_y_direction"),
@@ -88,7 +88,11 @@ fn lib() -> Result<&'static LibDjVu, String> {
     .map_err(|e| e.clone())
 }
 
-const DDJVU_FORMAT_RGB24: c_int = 2;
+// Verified in ddjvuapi.h: BGR24=0, RGB24=1 — the old constant 2
+// was RGBMASK16, wrong pixels even if everything else had worked.
+const DDJVU_FORMAT_RGB24: c_int = 1;
+// ddjvu_job_status_t: NOTSTARTED=0, STARTED=1, OK=2, FAILED=3, STOPPED=4.
+const DDJVU_JOB_OK: c_int = 2;
 const DDJVU_RENDER_COLOR: c_int = 0;
 
 /// Pump messages until `done()` reports success or we hit the
@@ -122,18 +126,18 @@ pub fn try_decode(path: &str) -> Result<Decoded, String> {
             if doc.is_null() {
                 return Err("document_create failed".into());
             }
-            if !pump(api, ctx, || (api.doc_decoding_done)(doc) != 0) {
-                (api.doc_release)(doc);
+            if !pump(api, ctx, || (api.job_status)((api.document_job)(doc)) >= DDJVU_JOB_OK) {
+                (api.job_release)((api.document_job)(doc));
                 return Err("document decode timed out".into());
             }
             let page = (api.page_create)(doc, 0);
             if page.is_null() {
-                (api.doc_release)(doc);
+                (api.job_release)((api.document_job)(doc));
                 return Err("page_create failed".into());
             }
-            if !pump(api, ctx, || (api.page_decoding_done)(page) != 0) {
-                (api.page_release)(page);
-                (api.doc_release)(doc);
+            if !pump(api, ctx, || (api.job_status)((api.page_job)(page)) >= DDJVU_JOB_OK) {
+                (api.job_release)((api.page_job)(page));
+                (api.job_release)((api.document_job)(doc));
                 return Err("page decode timed out".into());
             }
             let w = (api.page_width)(page) as u32;
@@ -153,8 +157,8 @@ pub fn try_decode(path: &str) -> Result<Decoded, String> {
                 rgb.as_mut_ptr() as *mut c_char,
             );
             (api.format_release)(fmt);
-            (api.page_release)(page);
-            (api.doc_release)(doc);
+            (api.job_release)((api.page_job)(page));
+            (api.job_release)((api.document_job)(doc));
             if ok == 0 {
                 return Err("page_render failed".into());
             }

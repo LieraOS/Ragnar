@@ -7,6 +7,17 @@ for speed and broad format coverage.
 
 [Deutsche Version](README_de.md)
 
+## Honest format status
+
+Verified against real files (automated matrix in
+`tests/formats.rs`): PNG, JPEG, GIF, BMP, ICO, TIFF, TGA, PNM,
+QOI, DDS, HDR, EXR, WebP, farbfeld, XBM, XPM, PFM, Sun RAS, ORA,
+EPS, PSD, HEIC, AVIF, JPEG XL, DjVu, FITS. Known limitations:
+camera RAW files currently decode to their embedded preview
+image rather than the full-resolution raw development, and PSD
+files using zip compression are rejected with a clean error
+instead of a hang.
+
 ## Features
 
 - **Three-pane layout** — filesystem tree on the left, the viewed

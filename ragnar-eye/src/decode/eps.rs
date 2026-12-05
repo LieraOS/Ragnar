@@ -27,6 +27,9 @@ pub fn decode(path: &str) -> Result<Decoded, String> {
             "-dQUIET",
             "-sDEVICE=pngalpha",
             "-r150",
+            // Crop to the %%BoundingBox — plain gs renders a full
+            // default page, so every EPS arrived as an empty A4 sheet.
+            "-dEPSCrop",
         ])
         .arg(format!("-sOutputFile={}", tmp.display()))
         .arg(path)

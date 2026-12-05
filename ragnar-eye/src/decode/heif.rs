@@ -10,12 +10,38 @@ use super::Decoded;
 use libloading::Library;
 use std::ffi::{c_char, c_int, c_uchar, c_void};
 
+/// struct heif_error — returned BY VALUE by nearly every libheif
+/// call: two ints plus a message pointer. Declaring it c_int (as
+/// this binding once did) is ABI fiction that happens to half-work
+/// on x86_64 because `code` lands in rax — until it doesn't.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct HeifError {
+    code: std::ffi::c_int,
+    subcode: std::ffi::c_int,
+    message: *const std::ffi::c_char,
+}
+
+impl HeifError {
+    fn ok(self) -> bool {
+        self.code == 0
+    }
+    fn describe(self) -> String {
+        if self.message.is_null() {
+            return format!("heif error {}", self.code);
+        }
+        unsafe { std::ffi::CStr::from_ptr(self.message) }
+            .to_string_lossy()
+            .to_string()
+    }
+}
+
 struct LibHeif {
     context_alloc: unsafe extern "C" fn() -> *mut c_void,
-    context_read: unsafe extern "C" fn(*mut c_void, *const c_char, *const c_void) -> c_int,
-    primary_handle: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> c_int,
+    context_read: unsafe extern "C" fn(*mut c_void, *const c_char, *const c_void) -> HeifError,
+    primary_handle: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> HeifError,
     decode_image:
-        unsafe extern "C" fn(*mut c_void, *mut *mut c_void, c_int, c_int, *const c_void) -> c_int,
+        unsafe extern "C" fn(*mut c_void, *mut *mut c_void, c_int, c_int, *const c_void) -> HeifError,
     get_plane: unsafe extern "C" fn(*const c_void, c_int, *mut c_int) -> *const c_uchar,
     get_width: unsafe extern "C" fn(*const c_void, c_int) -> c_int,
     get_height: unsafe extern "C" fn(*const c_void, c_int) -> c_int,
@@ -61,7 +87,10 @@ fn lib() -> Result<&'static LibHeif, String> {
     .map_err(|e| e.clone())
 }
 
-const HEIF_COLORSPACE_RGB: c_int = 10;
+// Verified against libheif heif.h: colorspace RGB is 1 — the old
+// constant 10 was a chroma value in the wrong enum, an automatic
+// decode rejection on every single file.
+const HEIF_COLORSPACE_RGB: c_int = 1;
 const HEIF_CHROMA_INTERLEAVED_RGBA: c_int = 11;
 const HEIF_CHANNEL_INTERLEAVED: c_int = 10;
 
@@ -75,12 +104,14 @@ pub fn try_decode(path: &str) -> Result<Decoded, String> {
             return Err("heif_context_alloc failed".into());
         }
         let result = (|| {
-            if (api.context_read)(ctx, cpath.as_ptr(), std::ptr::null()) != 0 {
-                return Err("heif_context_read failed".into());
+            let e = (api.context_read)(ctx, cpath.as_ptr(), std::ptr::null());
+            if !e.ok() {
+                return Err(format!("heif_context_read: {}", e.describe()));
             }
             let mut handle: *mut c_void = std::ptr::null_mut();
-            if (api.primary_handle)(ctx, &mut handle) != 0 || handle.is_null() {
-                return Err("no primary image".into());
+            let e = (api.primary_handle)(ctx, &mut handle);
+            if !e.ok() || handle.is_null() {
+                return Err(format!("no primary image: {}", e.describe()));
             }
             let mut img: *mut c_void = std::ptr::null_mut();
             let r = (api.decode_image)(
@@ -90,9 +121,9 @@ pub fn try_decode(path: &str) -> Result<Decoded, String> {
                 HEIF_CHROMA_INTERLEAVED_RGBA,
                 std::ptr::null(),
             );
-            if r != 0 || img.is_null() {
+            if !r.ok() || img.is_null() {
                 (api.handle_release)(handle);
-                return Err("heif_decode_image failed".into());
+                return Err(format!("heif_decode_image: {}", r.describe()));
             }
             let mut stride: c_int = 0;
             let plane = (api.get_plane)(img, HEIF_CHANNEL_INTERLEAVED, &mut stride);
