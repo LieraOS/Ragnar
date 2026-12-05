@@ -20,10 +20,9 @@ background layer on every monitor. Flag off or spawn failure →
 normal swaybg set. `ragnar-livewall` must run with
 `ApplicationFlags::NON_UNIQUE`: GApplication single-instance
 forwarding would make every spawned child exit immediately and
-wedge the respawn logic. The same watcher also monitors
-`livewall-effects.ini` (per-image effect parameters written by
-the ragnar-settings effects editor) so edits respawn a running
-livewall with the new values.
+wedge the respawn logic. The effects ini is deliberately not
+watched here: since ragnar-livewall 0.2.0 hot-reloads it
+in-process, a respawn would only cause a black flash.
 
 **Greeter sync:** writes the choice into AccountsService over the
 system bus (`User.SetBackgroundFile` plus the DisplayManager

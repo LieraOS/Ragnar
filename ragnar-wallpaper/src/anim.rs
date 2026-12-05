@@ -26,36 +26,23 @@ pub fn enabled() -> bool {
         .unwrap_or(false)
 }
 
-/// Path of the per-image effects file written by the
-/// ragnar-settings effects editor — changes re-apply so a
-/// running ragnar-livewall respawns with new parameters.
-pub fn effects_path() -> PathBuf {
-    let mut p = glib::user_config_dir();
-    p.push("ragnar-settings");
-    p.push("livewall-effects.ini");
-    p
-}
-
-/// Re-runs the callback whenever the flag file or the effects
-/// file changes.
+/// Re-runs the callback whenever the flag file changes.
+/// The effects ini is deliberately NOT watched here: since
+/// ragnar-livewall 0.2.0 hot-reloads it in-process, a respawn
+/// would only cause a black flash without adding anything.
 pub fn watch<F: Fn() + 'static>(cb: F) {
-    let cb = std::rc::Rc::new(cb);
-    for p in [path(), effects_path()] {
-        let file = gio::File::for_path(p);
-        if let Some(dir) = file.parent() {
-            let _ = std::fs::create_dir_all(dir.path().unwrap_or_default());
-        }
-        if let Ok(monitor) =
-            file.monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
-        {
-            // Keep the monitor alive for the process lifetime.
-            std::mem::forget(monitor.clone());
-            let cb = cb.clone();
-            monitor.connect_changed(move |_, _, _, ev| {
-                if ev != gio::FileMonitorEvent::Deleted {
-                    cb();
-                }
-            });
-        }
+    let file = gio::File::for_path(path());
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir.path().unwrap_or_default());
+    }
+    if let Ok(monitor) = file.monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+    {
+        // Keep the monitor alive for the process lifetime.
+        std::mem::forget(monitor.clone());
+        monitor.connect_changed(move |_, _, _, ev| {
+            if ev != gio::FileMonitorEvent::Deleted {
+                cb();
+            }
+        });
     }
 }

@@ -57,7 +57,15 @@ pub fn watch_last() {
         std::time::Duration::from_secs(WATCHDOG_S as u64),
         move || {
             if set_is_broken() {
-                if let Some(c) = LAST.lock().unwrap().clone() {
+                // The clone must be bound BEFORE the if-let: in
+                // edition 2021 a scrutinee temporary (the mutex
+                // guard) lives until the end of the whole if-let,
+                // and apply() locks LAST again on entry — a
+                // textbook self-deadlock that wedged the daemon's
+                // main loop in futex_do_wait on the first watchdog
+                // respawn.
+                let last = LAST.lock().unwrap().clone();
+                if let Some(c) = last {
                     apply(&c);
                 }
             }
@@ -115,7 +123,10 @@ fn check_spawned() {
                 // Bounded fast retries; the watchdog heals beyond
                 // that at its slower pace — no tight respawn loop.
                 if FAILS.fetch_add(1, Ordering::Relaxed) < MAX_FAST_RETRIES {
-                    if let Some(c) = LAST.lock().unwrap().clone() {
+                    // Same scrutinee-temporary deadlock as in
+                    // watch_last() — bind the guard's clone first.
+                    let last = LAST.lock().unwrap().clone();
+                    if let Some(c) = last {
                         apply(&c);
                     }
                 }
@@ -136,7 +147,7 @@ fn spawn_images(
     assignments: &std::collections::BTreeMap<String, String>,
 ) -> Vec<Child> {
     if names.is_empty() {
-        return Command::new("swaybg")
+        return Command::new("/usr/bin/swaybg")
             .args(["-i", global, "--mode", mode])
             .spawn()
             .into_iter()
@@ -146,7 +157,7 @@ fn spawn_images(
         .iter()
         .filter_map(|n| {
             let img = assignments.get(n).map(String::as_str).unwrap_or(global);
-            Command::new("swaybg")
+            Command::new("/usr/bin/swaybg")
                 .args(["-o", n, "-i", img, "--mode", mode])
                 .spawn()
                 .ok()
@@ -156,8 +167,12 @@ fn spawn_images(
 
 /// Animated wallpaper client — a single instance renders one
 /// layer-shell surface per monitor itself, so no -o splitting.
+/// Absolute path: spawning session-critical components by bare
+/// name lets a stale copy in ~/.local/bin shadow the packaged
+/// binary — exactly what a November leftover did, hiding every
+/// fix no matter what package version was installed.
 fn spawn_livewall(image: &str) -> Vec<Child> {
-    Command::new("ragnar-livewall")
+    Command::new("/usr/bin/ragnar-livewall")
         .args(["--image", image])
         .spawn()
         .into_iter()
@@ -166,7 +181,7 @@ fn spawn_livewall(image: &str) -> Vec<Child> {
 
 /// Solid-color background for every output — one process covers all.
 fn spawn_color(color: &str) -> Vec<Child> {
-    Command::new("swaybg")
+    Command::new("/usr/bin/swaybg")
         .args(["-m", "solid_color", "-c", color])
         .spawn()
         .into_iter()

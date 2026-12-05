@@ -18,10 +18,10 @@ geschrieben vom Erscheinungsbild-Panel in ragnar-settings). Steht
 das Flag auf `true` und die Wahl ist ein Bild, ersetzt ein einziger
 `ragnar-livewall`-Prozess die swaybg-Spawns pro Output — er belegt
 die Hintergrund-Ebene auf jedem Monitor. Flag aus oder
-Spawn-Fehler → normales swaybg-Set. Derselbe Watcher beobachtet
-auch `livewall-effects.ini` (Effekt-Parameter pro Bild, geschrieben
-vom Effekt-Editor in ragnar-settings), damit Änderungen ein
-laufendes livewall mit neuen Werten neu starten. `ragnar-livewall` muss mit
+Spawn-Fehler → normales swaybg-Set. Die Effekt-ini wird hier
+bewusst nicht beobachtet: seit ragnar-livewall 0.2.0 lädt sie
+sich im Prozess selbst heiß nach — ein Respawn würde nur noch
+einen Schwarzblitz erzeugen. `ragnar-livewall` muss mit
 `ApplicationFlags::NON_UNIQUE` laufen: GApplication-Single-Instance-
 Forwarding würde jedes gespawnte Kind sofort beenden und die
 Respawn-Logik verklemmen.
