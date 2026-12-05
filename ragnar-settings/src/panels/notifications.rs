@@ -36,6 +36,64 @@ fn write(key: &str, value: &str) {
 }
 
 /// Build the notifications panel.
+
+/// Write the `[seasonal] enabled` key in livewall-effects.ini —
+/// the seasonal idea is ONE feature for the user, so the single
+/// switch in this panel steers both Raven's greeting card and the
+/// wallpaper's seasonal effect layer. Section is created when absent.
+fn write_livewall_seasonal(on: bool) {
+    // The livewall file lives in the ragnar-settings config dir.
+    let mut lw = dirs_config();
+    lw.push("ragnar-settings");
+    lw.push("livewall-effects.ini");
+    let text = std::fs::read_to_string(&lw).unwrap_or_default();
+    let mut out = String::new();
+    let mut in_seasonal = false;
+    let mut written = false;
+    let mut have_section = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            if in_seasonal && !written {
+                out.push_str(&format!("enabled={}\n", on));
+                written = true;
+            }
+            in_seasonal = t.trim_matches(|c| c == '[' || c == ']') == "seasonal";
+            if in_seasonal {
+                have_section = true;
+            }
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        if in_seasonal && t.starts_with("enabled") {
+            out.push_str(&format!("enabled={}\n", on));
+            written = true;
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    if in_seasonal && !written {
+        out.push_str(&format!("enabled={}\n", on));
+        written = true;
+    }
+    if !have_section {
+        out.push_str(&format!("[seasonal]\nenabled={}\n", on));
+    }
+    let _ = std::fs::create_dir_all(lw.parent().unwrap_or(&lw));
+    let _ = std::fs::write(&lw, out);
+}
+
+fn dirs_config() -> PathBuf {
+    if let Ok(c) = std::env::var("XDG_CONFIG_HOME") {
+        return PathBuf::from(c);
+    }
+    let mut p = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    p.push(".config");
+    p
+}
+
 pub fn build() -> gtk4::Widget {
     let page = common::page(&gettext("Notifications"));
     let cfg = ini::read(&ini_path());
@@ -201,6 +259,22 @@ pub fn build() -> gtk4::Widget {
         &gettext(msgid("System updates")),
         &gettext("Check periodically for pending package upgrades"),
         usw.upcast(),
+    ));
+
+    // Row: seasonal greetings — the phrasing stays deliberately
+    // neutral; what the days mean is for the user to discover.
+    let ssw = gtk4::Switch::new();
+    ssw.set_active(get("watch_seasons").as_deref() != Some("false"));
+    ssw.set_valign(gtk4::Align::Center);
+    ssw.connect_state_set(|_, on| {
+        write("watch_seasons", if on { "true" } else { "false" });
+        write_livewall_seasonal(on);
+        gtk4::glib::Propagation::Proceed
+    });
+    ecard.append(&common::row(
+        &gettext("Seasonal greetings"),
+        &gettext("Mark the turning points of the year with greetings and subtle wallpaper effects"),
+        ssw.upcast(),
     ));
 
     // Row: update-check interval in minutes.
