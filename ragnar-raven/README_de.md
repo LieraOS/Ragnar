@@ -50,6 +50,17 @@ sie (Standard: an), `update_interval_min` bestimmt den
 Prüfintervall (Standard 60). Ein Monitor auf dem Konfigurations-
 verzeichnis wertet die Schalter live aus — kein Neustart nötig.
 
+Jahreszeitliche Grüße: An bestimmten Tagen des Jahres zeigt der
+Daemon beim ersten Login des Tages eine kurze Grußkarte — einmal
+pro Tag, nicht pro Neustart (ein persistiertes Datum verhindert
+Wiederholungen). Die Tage werden astronomisch auf dem Gerät
+berechnet (Meeus-Algorithmus, auf die Minute genau für
+Jahrhunderte, ohne Netzwerkzugriff) über das Kalendermodul von
+ragnar-shared — plus einige feste jahreszeitliche Tage. Schalter:
+`[notifications] watch_seasons` (standardmäßig an), live wirksam.
+20 s nach Sitzungsbeginn, damit die Karte nicht mit dem Desktop
+selbst um die Wette läuft.
+
 Termine liegen als iCalendar-Datei unter
 `~/.local/share/ragnar-raven/appointments.ics` — ein VEVENT pro
 Termin, ein VALARM pro Erinnerungszeitpunkt, `DESCRIPTION` für die

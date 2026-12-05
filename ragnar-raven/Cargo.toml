@@ -1,11 +1,12 @@
 [package]
 name = "ragnar-raven"
-version = "0.2.0"
+version = "0.3.0"
 authors = ["Jörg Schröder", "LieraOS Project <projekt@lieraos.local>"]
 edition = "2021"
 description = "Ragnar sidebar: calendar, appointments and notification history (Rust/GTK4)"
 
 [dependencies]
+ragnar-shared = { path = "../ragnar-shared" }
 gtk4 = { version = "0.9", features = ["v4_10"] }
 gtk4-layer-shell = "0.5"
 gettext-rs = { version = "0.7", features = ["gettext-system"] }

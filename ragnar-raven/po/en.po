@@ -95,3 +95,39 @@ msgstr "New package source detected"
 
 msgid "wird nach der nächsten Paketlisten-Auffrischung automatisch bei der Update-Prüfung berücksichtigt"
 msgstr "will be included in update checks automatically once the package lists are next refreshed"
+
+msgid "Jolfest"
+msgstr "Yule"
+
+msgid "Mittwinter: Die dunkelste Zeit ist vorüber — die Sonne kehrt zurück."
+msgstr "Midwinter: the darkest time has passed — the sun is returning."
+
+msgid "Ostara"
+msgstr "Ostara"
+
+msgid "Tagundnachtgleiche: Licht und Dunkel halten die Waage — das Licht nimmt zu."
+msgstr "Equinox: light and dark hold the balance — the light is gaining."
+
+msgid "Mittsommer"
+msgstr "Midsummer"
+
+msgid "Der längste Tag des Jahres — die Sonne steht am höchsten."
+msgstr "The longest day of the year — the sun stands at its highest."
+
+msgid "Herbstfest"
+msgstr "Harvest festival"
+
+msgid "Tagundnachtgleiche: Die Ernte ist eingebracht — das Dunkel nimmt zu."
+msgstr "Equinox: the harvest is in — the dark is gaining."
+
+msgid "Winternächte"
+msgstr "Winternights"
+
+msgid "Die Winternächte beginnen — das alte Jahr neigt sich dem Ende zu."
+msgstr "The winternights begin — the old year is drawing to its close."
+
+msgid "Freyfaxi"
+msgstr "Freyfaxi"
+
+msgid "Das Erntefest beginnt — die ersten Früchte des Jahres sind reif."
+msgstr "The harvest feast begins — the year's first fruits are ripe."

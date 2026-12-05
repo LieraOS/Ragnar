@@ -9,3 +9,4 @@ pub mod dbus_display;
 pub mod display;
 pub mod gpu;
 pub mod modules;
+pub mod calendar;

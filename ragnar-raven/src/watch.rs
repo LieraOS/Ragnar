@@ -59,6 +59,71 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+
+/// Path of the season-greeting state file — the date of the last
+/// greeted festival, so restarts on the same day stay silent.
+fn season_state_path() -> std::path::PathBuf {
+    glib::user_data_dir().join("ragnar-raven").join("season_state")
+}
+
+/// Greet at the first session start of a festival day — once per
+/// day, not once per boot: users who restart several times a day
+/// must not be greeted several times. The festival truth comes from
+/// ragnar-shared's astronomical calendar; toggleable live via
+/// [notifications] watch_seasons (default on).
+fn check_season() {
+    if !crate::util::ini_bool("notifications", "watch_seasons").unwrap_or(true) {
+        return;
+    }
+    let Ok(now) = glib::DateTime::now_local() else { return };
+    let (y, m, d) = (now.year(), now.month() as u32, now.day_of_month() as u32);
+    let Some(fest) = ragnar_shared::calendar::festival_on(y, m, d) else { return };
+    let today = format!("{y:04}-{m:02}-{d:02}");
+    let last = std::fs::read_to_string(season_state_path())
+        .map(|t| t.trim().to_string())
+        .unwrap_or_default();
+    if last == today {
+        return;
+    }
+    let p = season_state_path();
+    if let Some(dir) = p.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&p, &today);
+    let (title, body) = match fest {
+        ragnar_shared::calendar::Festival::Jol => (
+            tr("Jolfest"),
+            tr("Mittwinter: Die dunkelste Zeit ist vorüber — die Sonne kehrt zurück."),
+        ),
+        ragnar_shared::calendar::Festival::Ostara => (
+            tr("Ostara"),
+            tr("Tagundnachtgleiche: Licht und Dunkel halten die Waage — das Licht nimmt zu."),
+        ),
+        ragnar_shared::calendar::Festival::Midsummer => (
+            tr("Mittsommer"),
+            tr("Der längste Tag des Jahres — die Sonne steht am höchsten."),
+        ),
+        ragnar_shared::calendar::Festival::HarvestEquinox => (
+            tr("Herbstfest"),
+            tr("Tagundnachtgleiche: Die Ernte ist eingebracht — das Dunkel nimmt zu."),
+        ),
+        ragnar_shared::calendar::Festival::Winternights => (
+            tr("Winternächte"),
+            tr("Die Winternächte beginnen — das alte Jahr neigt sich dem Ende zu."),
+        ),
+        ragnar_shared::calendar::Festival::Freyfaxi => (
+            tr("Freyfaxi"),
+            tr("Das Erntefest beginnt — die ersten Früchte des Jahres sind reif."),
+        ),
+    };
+    crate::notify::announce_local(
+        Category::Appointment,
+        Some(&gio::ThemedIcon::new("emblem-favorite").upcast()),
+        &title,
+        &body,
+    );
+}
+
 /// Start the watcher subsystem: arm the ini monitor, then enable
 /// every source the settings allow. Idempotent — forwarded --day
 /// activations must not stack monitors or timers.
@@ -161,6 +226,9 @@ pub fn start() {
             SOURCES_MON.with(|m| m.borrow_mut().push(mon));
         }
     }
+    // Season greeting: once shortly after session start, so the
+    // card does not race the desktop's own appearance.
+    glib::timeout_add_seconds_local_once(20, check_season);
     refresh();
 }
 

@@ -47,6 +47,16 @@ lock; alerts only when the count changes). `watch_mounts` and
 sets the check interval (default 60). A monitor on the config
 directory re-evaluates the switches live — no restart needed.
 
+Seasonal greetings: on certain days of the year the daemon posts a
+short greeting card at the first login of the day — once per day,
+not once per boot (a persisted date guards the repetition). The
+days are computed astronomically on-device (Meeus solstice and
+equinox algorithm, accurate to the minute for centuries, no
+network access) via ragnar-shared's calendar module — plus a small
+set of fixed-date observances. Toggle: `[notifications]
+watch_seasons` (default on), re-evaluated live. 20 s after session
+start, so the card never races the desktop itself.
+
 Appointments live as an iCalendar file at
 `~/.local/share/ragnar-raven/appointments.ics` — one VEVENT per
 appointment, one VALARM per reminder offset, `DESCRIPTION` for the
