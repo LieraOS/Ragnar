@@ -260,19 +260,33 @@ fn fill_progressive(
     let mut pos = first_end;
     let total = text.len();
     let mut text_opt = Some(text);
-    glib::timeout_add_local(Duration::from_millis(15), move || {
-        // Time-boxed pumping: ~12 ms of inserts per tick keeps the
-        // interface fluid while the stream pours.
-        let slice_deadline = std::time::Instant::now() + Duration::from_millis(12);
+    // Measured truth: one 1 MB insert blocks the main loop for
+    // ~50 ms no matter how full the buffer is — the line-index work
+    // dominates and inserts are indivisible. A time-slice deadline
+    // can therefore never hold; the slice itself must be small
+    // enough. We measure the real cost of each insert and size the
+    // next one for ~6 ms, clamped to [64 KiB, 512 KiB].
+    let mut slice_len = 128 * 1024usize;
+    glib::timeout_add_local(Duration::from_millis(28), move || {
         let txt = match text_opt.as_ref() {
             Some(t) => t,
             None => return glib::ControlFlow::Break,
         };
-        while std::time::Instant::now() < slice_deadline && pos < txt.len() {
-            let end = cut_at_line(txt, (pos + 1024 * 1024).min(txt.len()));
-            crate::editor::insert_stream(&ed2, &txt[pos..end]);
-            pos = end;
-        }
+        let end = cut_at_line(txt, (pos + slice_len).min(txt.len()));
+        let t0 = std::time::Instant::now();
+        crate::editor::insert_stream(&ed2, &txt[pos..end]);
+        let cost = t0.elapsed();
+        pos = end;
+        // Aim at ~6 ms per insert: scale the next slice by what
+        // this one actually cost, clamped so a hiccup can never
+        // blow the next slice up into a freeze of its own.
+        let cost_ms = cost.as_secs_f64() * 1000.0;
+        let scaled = if cost_ms > 0.5 {
+            slice_len as f64 * (6.0 / cost_ms)
+        } else {
+            slice_len as f64 * 2.0
+        };
+        slice_len = (scaled as usize).clamp(64 * 1024, 512 * 1024);
         if pos >= txt.len() {
             drop(text_opt.take());
             // Stream complete: now the document becomes honest —
