@@ -97,3 +97,6 @@ cargo build --release
 - `src/sound.rs` — libcanberra FFI for event sounds
 - `src/watch.rs` — VolumeMonitor + apt watchers feeding the same notification path
 - `src/i18n.rs` — gettext wrapper (`ragnar-raven` text domain)
+### Festival tide greetings
+
+Festivals are spans, not single days: Jol is the twelve nights from the winter solstice to the year's turn, Winternights the three nights of the vetrnaetr. Raven greets once per day of the tide — every morning its own word drawn from the tradition (the wild hunt, the minni toasts, the evergreen in the hall), arriving on the first night and departing on the last. Past greetings stay readable in the notification history of the day window, text included.

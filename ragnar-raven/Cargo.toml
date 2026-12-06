@@ -1,6 +1,6 @@
 [package]
 name = "ragnar-raven"
-version = "0.3.0"
+version = "0.4.0"
 authors = ["Jörg Schröder", "LieraOS Project <projekt@lieraos.local>"]
 edition = "2021"
 description = "Ragnar sidebar: calendar, appointments and notification history (Rust/GTK4)"

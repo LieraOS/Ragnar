@@ -18,6 +18,7 @@ use crate::store::Store;
 struct Ui {
     day_head: gtk4::Label,
     day_list: gtk4::Box,
+    hist_list: gtk4::Box,
     window: gtk4::Window,
     day: std::cell::RefCell<glib::DateTime>,
 }
@@ -77,37 +78,18 @@ fn build_ui(store: &Store, day: &glib::DateTime) -> std::rc::Rc<Ui> {
     hist_head.set_markup(&format!("<b>{}</b>", tr("Benachrichtigungen")));
     hist_head.set_halign(gtk4::Align::Start);
     body.append(&hist_head);
-    let items = crate::notify::history();
-    if items.is_empty() {
-        let hist = gtk4::Label::new(Some(&tr("Keine Benachrichtigungen")));
-        hist.set_halign(gtk4::Align::Start);
-        body.append(&hist);
-    } else {
-        for it in items.iter().take(5) {
-            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-            if !it.icon.is_empty() {
-                let img = gtk4::Image::from_icon_name(&it.icon);
-                img.set_pixel_size(16);
-                row.append(&img);
-            }
-            let l = gtk4::Label::new(None);
-            l.set_markup(&format!(
-                "<b>{}</b>  {}",
-                glib::markup_escape_text(&it.summary),
-                glib::markup_escape_text(&it.when)
-            ));
-            l.set_halign(gtk4::Align::Start);
-            l.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            row.append(&l);
-            body.append(&row);
-        }
-    }
+    // The list itself is filled by refresh() like everything else —
+    // a snapshot frozen at build time would show "no notifications"
+    // all day long when they simply arrived later.
+    let hist_list = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    body.append(&hist_list);
 
     window.set_child(Some(&body));
 
     let ui = std::rc::Rc::new(Ui {
         day_head,
         day_list,
+        hist_list,
         window,
         day: std::cell::RefCell::new(day.clone()),
     });
@@ -137,13 +119,59 @@ fn build_ui(store: &Store, day: &glib::DateTime) -> std::rc::Rc<Ui> {
     ui
 }
 
-/// Re-render headline and appointment rows for the stored day.
+/// Re-render headline, appointment rows and the notification
+/// history for the stored day. The history belongs in here, not in
+/// build_ui: the window is reused across opens, and notifications
+/// keep arriving while it lives — a greeting read too fast or
+/// missed must still be readable hours later, text included.
 fn refresh(ui: &std::rc::Rc<Ui>, store: &Store) {
     let day = ui.day.borrow().clone();
     ui.day_head
         .set_markup(&format!("<b>{}</b>", day.format("%A, %d. %B %Y").unwrap()));
     while let Some(c) = ui.day_list.first_child() {
         ui.day_list.remove(&c);
+    }
+    while let Some(c) = ui.hist_list.first_child() {
+        ui.hist_list.remove(&c);
+    }
+    let history = crate::notify::history();
+    if history.is_empty() {
+        let hist = gtk4::Label::new(Some(&tr("Keine Benachrichtigungen")));
+        hist.set_halign(gtk4::Align::Start);
+        ui.hist_list.append(&hist);
+    } else {
+        for it in history.iter().take(5) {
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+            if !it.icon.is_empty() {
+                let img = gtk4::Image::from_icon_name(&it.icon);
+                img.set_pixel_size(16);
+                img.set_valign(gtk4::Align::Start);
+                row.append(&img);
+            }
+            let texts = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            texts.set_hexpand(true);
+            let head = gtk4::Label::new(None);
+            head.set_markup(&format!(
+                "<b>{}</b>  {}",
+                glib::markup_escape_text(&it.summary),
+                glib::markup_escape_text(&it.when)
+            ));
+            head.set_halign(gtk4::Align::Start);
+            head.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            texts.append(&head);
+            // The body carries what was actually said — the seasonal
+            // greeting lives nowhere else once the card has slid away.
+            if !it.body.is_empty() {
+                let b = gtk4::Label::new(Some(&it.body));
+                b.set_halign(gtk4::Align::Start);
+                b.set_wrap(true);
+                b.add_css_class("dim-label");
+                b.add_css_class("caption");
+                texts.append(&b);
+            }
+            row.append(&texts);
+            ui.hist_list.append(&row);
+        }
     }
     let items = store.on_day(&day);
     if items.is_empty() {

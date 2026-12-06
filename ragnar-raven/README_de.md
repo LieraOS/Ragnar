@@ -101,3 +101,6 @@ cargo build --release
 - `src/sound.rs` — libcanberra-FFI für Event-Sounds
 - `src/watch.rs` — VolumeMonitor- + apt-Watcher auf demselben Benachrichtigungspfad
 - `src/i18n.rs` — gettext-Wrapper (Textdomain `ragnar-raven`)
+### Festzeit-Grüße
+
+Feste sind Zeitspannen, keine einzelnen Tage: Jol ist die zwölf Nächte von der Wintersonnenwende bis zum Jahreswechsel, die Winternächte die drei Nächte der vetrnætr. Raven grüßt einmal pro Tag der Festzeit — jeder Morgen mit eigenem Wort aus der Überlieferung (die Wilde Jagd, die Minni-Becher, das Immergrün in den Hallen), ankommend in der ersten Nacht, verabschiedend in der letzten. Vergangene Grüße bleiben im Benachrichtigungsverlauf des Tagesfensters nachlesbar, inklusive Text.

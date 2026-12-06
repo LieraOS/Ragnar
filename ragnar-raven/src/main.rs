@@ -9,6 +9,7 @@ mod i18n;
 mod ical;
 mod notify;
 mod reminder;
+mod season;
 mod sidebar;
 mod sound;
 mod store;

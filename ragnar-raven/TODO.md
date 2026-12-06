@@ -1,4 +1,5 @@
 # ragnar-raven TODO
+- [x] 0.4.0: festival tide greetings — one lore text per day of the tide; notification history renders live with body text
 
 ## Design rules
 
