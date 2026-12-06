@@ -271,8 +271,6 @@ fn apply_seasonal(fx: &mut Fx) {
         return;
     }
     let fest = match pinned {
-        // A pinned festival ignores the calendar entirely —
-        // recordings and tests must not wait for the year's turn.
         Some(f) => Some(f),
         None => {
             let Ok(now) = gtk4::glib::DateTime::now_local() else { return };
@@ -285,50 +283,70 @@ fn apply_seasonal(fx: &mut Fx) {
     };
     use ragnar_shared::calendar::Festival as F;
     let full = [0.0, 0.0, 1.0, 1.0];
+    // The precedence rule, exactly as decided: neutral atmosphere
+    // (aurora, stars, mist, clouds) always stays as the user
+    // configured it — the season ADDS itself. But precipitation
+    // contradicting the season yields for the tide: whoever
+    // enabled seasonal effects chose that the season wins — snow
+    // does not fall at midsummer and fireflies do not fly through
+    // Jol. Everything happens in memory only: the ini is never
+    // touched, so the user's own configuration simply returns
+    // when the tide departs.
+    enum P { Snow, Rain, Fly }
+    let suspend_precip = |fx: &mut Fx, keep: &P| {
+        if !matches!(keep, P::Snow) { fx.snow_rects = [[0.0; 4]; MAX_REGIONS]; fx.snow[2] = 0.0; }
+        if !matches!(keep, P::Rain) { fx.rain_rects = [[0.0; 4]; MAX_REGIONS]; fx.rain[2] = 0.0; }
+        if !matches!(keep, P::Fly)  { fx.fly_rects = [[0.0; 4]; MAX_REGIONS]; fx.fly[2] = 0.0; }
+    };
     match fest {
-        // Midwinter: snow over the whole scene.
-        Some(F::Jol) if fx.snow[2] == 0.0 => {
+        // Midwinter and deepest winter: snow over the whole scene.
+        Some(F::Jol) => {
+            suspend_precip(fx, &P::Snow);
             fx.snow_rects[0] = full;
             fx.snow = [0.7, 1.0, 1.0];
         }
-        // The longest day: fireflies at dusk density.
-        Some(F::Midsummer) if fx.fly[2] == 0.0 => {
+        Some(F::Thorrablot) => {
+            suspend_precip(fx, &P::Snow);
+            fx.snow_rects[0] = full;
+            fx.snow = [0.5, 1.0, 1.0];
+        }
+        // The longest day and first harvest: fireflies.
+        Some(F::Midsummer) => {
+            suspend_precip(fx, &P::Fly);
             fx.fly_rects[0] = full;
             fx.fly = [0.6, 1.0, 1.0];
         }
-        // Winternights: the mist thickens.
+        Some(F::Freyfaxi) => {
+            suspend_precip(fx, &P::Fly);
+            fx.fly_rects[0] = full;
+            fx.fly = [0.5, 1.0, 1.0];
+        }
+        // Harvest home and spring equinox: gentle rain.
+        Some(F::HarvestEquinox) => {
+            suspend_precip(fx, &P::Rain);
+            fx.rain_rects[0] = full;
+            fx.rain = [0.4, 1.0, 1.0];
+        }
+        Some(F::Ostara) => {
+            suspend_precip(fx, &P::Rain);
+            fx.rain_rects[0] = full;
+            fx.rain = [0.3, 1.0, 1.0];
+        }
+        // Mist and clouds are atmosphere, not precipitation: they
+        // never contradict a user setting, they simply join it —
+        // unless the user already runs the same effect, which then
+        // keeps its own shape exactly.
         Some(F::Winternights) if fx.mist[2] == 0.0 => {
             fx.mist_rects[0] = full;
             fx.mist = [0.35, 1.0, 1.0];
         }
-        // Harvest home and spring equinox: gentle rain.
-        Some(F::HarvestEquinox) if fx.rain[2] == 0.0 => {
-            fx.rain_rects[0] = full;
-            fx.rain = [0.4, 1.0, 1.0];
-        }
-        Some(F::Ostara) if fx.rain[2] == 0.0 => {
-            fx.rain_rects[0] = full;
-            fx.rain = [0.3, 1.0, 1.0];
-        }
-        // First harvest: warm fireflies.
-        Some(F::Freyfaxi) if fx.fly[2] == 0.0 => {
-            fx.fly_rects[0] = full;
-            fx.fly = [0.5, 1.0, 1.0];
-        }
-        // Summer's onset: drifting clouds — the sky of the turning year.
-        Some(F::Sigrblot) if fx.cloud[2] == 0.0 => {
-            fx.cloud_rects[0] = full;
-            fx.cloud = [0.3, 1.0, 1.0];
-        }
-        // Deepest winter: snow again — same season as Jól, fittingly.
-        Some(F::Thorrablot) if fx.snow[2] == 0.0 => {
-            fx.snow_rects[0] = full;
-            fx.snow = [0.5, 1.0, 1.0];
-        }
-        // Disting honours the veiled powers: mist.
         Some(F::Disting) if fx.mist[2] == 0.0 => {
             fx.mist_rects[0] = full;
             fx.mist = [0.3, 1.0, 1.0];
+        }
+        Some(F::Sigrblot) if fx.cloud[2] == 0.0 => {
+            fx.cloud_rects[0] = full;
+            fx.cloud = [0.3, 1.0, 1.0];
         }
         _ => {}
     }
