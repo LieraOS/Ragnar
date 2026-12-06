@@ -215,6 +215,31 @@ fn rects(v: &str) -> [[f32; 4]; MAX_REGIONS] {
     out
 }
 
+/// `[behaviour] fullscreen_pause` in the effects ini — whether
+/// the wallpaper sleeps at zero GPU cost while a fullscreen app
+/// covers a monitor. Default on: resources belong to the game or
+/// the film, not to a hidden wallpaper. Users with hardware to
+/// spare can opt out in the settings.
+pub fn fullscreen_pause() -> bool {
+    let Ok(text) = std::fs::read_to_string(ini_path()) else { return true };
+    let mut in_beh = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            in_beh = t.trim_matches(|c| c == '[' || c == ']') == "behaviour";
+            continue;
+        }
+        if in_beh {
+            if let Some((k, v)) = t.split_once('=') {
+                if k.trim() == "fullscreen_pause" {
+                    return v.trim() != "false";
+                }
+            }
+        }
+    }
+    true
+}
+
 /// Seasonal configuration from the ini's `[seasonal]` section:
 /// `enabled` (default on — it never overrides user configuration
 /// and vanishes the day after) and `override` (default empty).

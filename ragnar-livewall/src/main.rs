@@ -19,9 +19,6 @@ mod shaders;
 mod scene;
 mod watch;
 
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-
 use gtk4::prelude::*;
 use gtk4::{Application, ApplicationWindow, CssProvider, gdk};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -87,10 +84,10 @@ fn image_arg() -> String {
 fn build_ui(app: &Application, image: &str) {
     load_css();
 
-    // Shared pause flag — the watcher thread flips it when a
-    // fullscreen toplevel exists on the seat.
-    let paused = Arc::new(AtomicBool::new(false));
-    watch::start(paused.clone());
+    // Shared cover set — the watcher thread keeps the names of
+    // all connectors hidden under a fullscreen toplevel current,
+    // and each monitor's scene reads only its own.
+    let covered = watch::start();
 
     let Some(monitors) = gdk::Display::default().map(|d| d.monitors()) else {
         return;
@@ -99,7 +96,10 @@ fn build_ui(app: &Application, image: &str) {
         let Some(mon) = monitors.item(i).and_downcast::<gdk::Monitor>() else {
             continue;
         };
-        let scene = Scene::new(image, paused.clone());
+        // The connector name is the join key between GTK's monitor
+        // and the watcher's xdg-output names ("DP-1", "HDMI-A-1").
+        let connector = mon.connector().map(|s| s.to_string()).unwrap_or_default();
+        let scene = Scene::new(image, covered.clone(), connector);
         let widget = scene.borrow().layer.clone();
 
         let window = ApplicationWindow::builder()

@@ -1,4 +1,5 @@
 # ragnar-livewall — TODO
+- [x] 0.4.0: Fullscreen-Pause pro Monitor — jeder Ausgang schläft nur, wenn sein eigener Schirm bedeckt ist; [behaviour] fullscreen_pause-Schalter
 - [x] 0.3.1: Festzeiten — saisonale Effekte dauern jetzt die ganze Festzeit (Jol: Sonnenwende bis 1. Januar), nicht nur den Tag
 - [x] 0.3.0: physikalisch gestaffelter Schneefall (Tiefe, Verdeckung, Wind), Seasonal-Override + ragnar-season als manueller Auslöser
 

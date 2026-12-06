@@ -1,4 +1,5 @@
 # ragnar-livewall — TODO
+- [x] 0.4.0: per-monitor fullscreen pause — each output sleeps only when its own screen is covered; [behaviour] fullscreen_pause switch
 - [x] 0.3.1: festival tides — seasonal effects now last the whole tide (Jol: solstice to Jan 1), not just the day
 - [x] 0.3.0: physically layered snowfall (depth, occlusion, wind), seasonal override + ragnar-season manual trigger
 

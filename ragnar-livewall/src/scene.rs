@@ -17,7 +17,6 @@ use gtk4::{glib, Box, Fixed};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::glwall::GLWall;
 
@@ -52,7 +51,14 @@ pub struct Scene {
     bg: gtk4::Picture,
     lamps: Vec<Lamp>,
     /// Shared pause flag — the watcher sets it, frame() reads.
-    paused: Arc<AtomicBool>,
+    covered: crate::watch::CoverSet,
+    /// Connector name of this scene's monitor ("DP-1" style) —
+    /// the scene sleeps only when ITS output is the covered one.
+    connector: String,
+    /// `[behaviour] fullscreen_pause` in the effects ini, default
+    /// on — users with strong hardware may opt out and keep the
+    /// animation running beneath fullscreen apps.
+    fs_pause: bool,
     tick: u64,
     w: i32,
     h: i32,
@@ -74,7 +80,7 @@ pub struct Scene {
 impl Scene {
     /// Build the layer: shader wall plus the lamp set.
     /// `paused` is flipped by the fullscreen watcher.
-    pub fn new(image: &str, paused: Arc<AtomicBool>) -> Rc<RefCell<Self>> {
+    pub fn new(image: &str, covered: crate::watch::CoverSet, connector: String) -> Rc<RefCell<Self>> {
         let tex = gtk4::gdk::Texture::from_filename(image).unwrap_or_else(|_| {
             eprintln!("ragnar-livewall: cannot load {image}");
             empty_texture()
@@ -101,7 +107,9 @@ impl Scene {
             wall,
             bg,
             lamps,
-            paused,
+            covered,
+            connector,
+            fs_pause: crate::effects::fullscreen_pause(),
             tick: 0,
             w: 0,
             h: 0,
@@ -127,8 +135,14 @@ impl Scene {
     /// the uniforms upload per frame anyway, so new parameters
     /// simply fade in: no respawn, no black flash.
     fn frame(&mut self) {
-        if self.paused.load(Ordering::Relaxed) {
-            return;
+        // Sleep at zero GPU cost while THIS monitor is hidden under
+        // a fullscreen surface — the other monitor's scene answers
+        // its own connector and keeps living visibly.
+        if self.fs_pause {
+            let cov = self.covered.lock().map(|s| s.contains(&self.connector)).unwrap_or(false);
+            if cov {
+                return;
+            }
         }
         self.tick += 1;
         if self.tick % 30 == 0 {
@@ -166,6 +180,7 @@ impl Scene {
         self.date_key = date;
         let fx = crate::effects::load(std::path::Path::new(&self.image));
         self.skip_odd = !fx.needs_fast_clock();
+        self.fs_pause = crate::effects::fullscreen_pause();
         self.wall.set_fx(fx);
     }
 
