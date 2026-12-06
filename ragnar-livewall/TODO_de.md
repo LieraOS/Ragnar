@@ -1,4 +1,5 @@
 # ragnar-livewall — TODO
+- [x] 0.3.1: Festzeiten — saisonale Effekte dauern jetzt die ganze Festzeit (Jol: Sonnenwende bis 1. Januar), nicht nur den Tag
 - [x] 0.3.0: physikalisch gestaffelter Schneefall (Tiefe, Verdeckung, Wind), Seasonal-Override + ragnar-season als manueller Auslöser
 
 ## Offen
