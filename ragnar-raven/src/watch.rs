@@ -82,18 +82,40 @@ fn check_season() {
     let (y, m, d) = (now.year(), now.month() as u32, now.day_of_month() as u32);
     let Some(tide) = ragnar_shared::calendar::tide_on(y, m, d) else { return };
     let today = format!("{y:04}-{m:02}-{d:02}");
-    let last = std::fs::read_to_string(season_state_path())
-        .map(|t| t.trim().to_string())
-        .unwrap_or_default();
-    if last == today {
+    // State file: date | festival | last tide day | drawn indices —
+    // one line, pipe-separated. The day counter strictly grows
+    // inside a tide, so a smaller day means a NEW tide: the draw
+    // resets and the pool is fresh. Within the tide nothing repeats.
+    let mut last_date = String::new();
+    let mut last_fest = String::new();
+    let mut last_day = 0u32;
+    let mut shown: Vec<usize> = Vec::new();
+    if let Ok(text) = std::fs::read_to_string(season_state_path()) {
+        let parts: Vec<&str> = text.trim().split('|').collect();
+        if parts.len() == 4 {
+            last_date = parts[0].to_string();
+            last_fest = parts[1].to_string();
+            last_day = parts[2].parse().unwrap_or(0);
+            shown = parts[3]
+                .split(',')
+                .filter_map(|s| s.parse().ok())
+                .collect();
+        }
+    }
+    if last_date == today {
         return;
     }
+    let fest_key = format!("{:?}", tide.festival);
+    if fest_key != last_fest || tide.day < last_day {
+        shown.clear();
+    }
+    let (title, body) = crate::season::greeting(tide.festival, tide.day, tide.days, &mut shown);
     let p = season_state_path();
     if let Some(dir) = p.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let _ = std::fs::write(&p, &today);
-    let (title, body) = crate::season::greeting(tide.festival, tide.day, tide.days);
+    let idx: Vec<String> = shown.iter().map(|i| i.to_string()).collect();
+    let _ = std::fs::write(&p, format!("{today}|{fest_key}|{}|{}", tide.day, idx.join(",")));
     crate::notify::announce_local(
         Category::Appointment,
         Some(&gio::ThemedIcon::new("emblem-favorite").upcast()),

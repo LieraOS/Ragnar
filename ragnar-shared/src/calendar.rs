@@ -33,6 +33,20 @@ pub enum Festival {
     Winternights,
     /// Freyfaxi / first harvest, fixed 1 August in modern practice.
     Freyfaxi,
+    /// Sigrblót / sumarmál — victory sacrifice at summer's onset,
+    /// attested in Ynglinga saga. The old calendar's second hinge:
+    /// Iceland still celebrates the first day of summer. The
+    /// historical date moved with the week-calendar (Thursday
+    /// between 19–25 April); the fixed approximation is 19 April.
+    Sigrblot,
+    /// Þorrablót — midwinter feast of the month Þorri, attested in
+    /// later Icelandic tradition and alive today. Þorri began on a
+    /// Friday in the latter half of January; fixed approx. 20 Jan.
+    Thorrablot,
+    /// Disting — the dísablót and thing of Uppsala in the month of
+    /// Gói (~February), the market name surviving into modern times.
+    /// Fixed approximation: 2 February.
+    Disting,
 }
 
 /// Julian Day Number of the December solstice, June solstice, and
@@ -163,6 +177,9 @@ fn tides_touching(year: i32) -> Vec<(i64, u32, Festival)> {
     let fixed = [
         (10u32, 31u32, Festival::Winternights),
         (8, 1, Festival::Freyfaxi),
+        (4, 19, Festival::Sigrblot),
+        (1, 20, Festival::Thorrablot),
+        (2, 2, Festival::Disting),
     ];
     for (m, d, f) in fixed {
         out.push((days_from_civil(year, m, d), tide_len(f), f));

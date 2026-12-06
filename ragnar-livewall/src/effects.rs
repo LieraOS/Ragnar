@@ -315,6 +315,21 @@ fn apply_seasonal(fx: &mut Fx) {
             fx.fly_rects[0] = full;
             fx.fly = [0.5, 1.0, 1.0];
         }
+        // Summer's onset: drifting clouds — the sky of the turning year.
+        Some(F::Sigrblot) if fx.cloud[2] == 0.0 => {
+            fx.cloud_rects[0] = full;
+            fx.cloud = [0.3, 1.0, 1.0];
+        }
+        // Deepest winter: snow again — same season as Jól, fittingly.
+        Some(F::Thorrablot) if fx.snow[2] == 0.0 => {
+            fx.snow_rects[0] = full;
+            fx.snow = [0.5, 1.0, 1.0];
+        }
+        // Disting honours the veiled powers: mist.
+        Some(F::Disting) if fx.mist[2] == 0.0 => {
+            fx.mist_rects[0] = full;
+            fx.mist = [0.3, 1.0, 1.0];
+        }
         _ => {}
     }
 }

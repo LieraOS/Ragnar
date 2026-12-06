@@ -131,3 +131,81 @@ msgstr "Freyfaxi"
 
 msgid "Das Erntefest beginnt — die ersten Früchte des Jahres sind reif."
 msgstr "The harvest feast begins — the year's first fruits are ripe."
+
+msgid "Nacht"
+msgstr "night"
+
+msgid "Mittwinter: Die dunkelste Nacht des Jahres — doch in ihr wendet sich die Sonne. Die zwölf Nächte der Julzeit beginnen."
+msgstr "Midwinter: the darkest night of the year — yet within it the sun turns. The twelve nights of the Yule tide begin."
+
+msgid "In den Julnächten wird der Schleier zwischen den Welten dünn — die Zeit des Erzählens, der Zeichen und der Weissagung."
+msgstr "In the Yule nights the veil between the worlds grows thin — the time of telling, of signs and of soothsaying."
+
+msgid "Man sagt, in diesen Nächten zieht die Wilde Jagd durch die Lüfte — Odin selbst, der Jólnir, reitet mit seinem Heer."
+msgstr "They say that in these nights the Wild Hunt rides through the skies — Odin himself, the Jólnir, rides with his host."
+
+msgid "Beim Julgelage trank man das Minni: einen Becher auf Odin, einen auf Njörðr und Freyr — und einen auf die Ahnen."
+msgstr "At the Yule feast they drank the minni: one cup to Odin, one to Njörðr and Freyr — and one to the ancestors."
+
+msgid "Immergrün kommt in die Hallen — Tanne und Stechpalme als Zeichen, dass das Leben auch im Tod des Jahres nicht weicht."
+msgstr "Evergreen enters the halls — fir and holly as a sign that life does not yield even in the year's death."
+
+msgid "Der Julklotz brennt im Feuer — ein Licht gegen die lange Dunkelheit, das durch alle Nächte der Festzeit wachen soll."
+msgstr "The Yule log burns in the fire — a light against the long darkness, meant to watch through all the nights of the tide."
+
+msgid "Auf den Eber, den Sonargöltr, legte man die Hand und sprach die Schwüre des neuen Jahres — bei Freyr, dem Herrn des Ebers."
+msgstr "On the boar, the sonargöltr, they laid their hands and swore the oaths of the new year — by Freyr, the lord of the boar."
+
+msgid "Die Hallen stehen offen in der Julzeit — Gäste werden eingeladen, Gaben getauscht, denn Gemeinschaft trägt durch den Winter."
+msgstr "The halls stand open in the Yule tide — guests are welcomed, gifts exchanged, for fellowship carries through the winter."
+
+msgid "Die Zeit zwischen den Jahren: Das alte Jahr liegt im Sterben, das neue ist noch nicht geboren — die Nächte gehören sich selbst."
+msgstr "The time between the years: the old year lies dying, the new one not yet born — the nights belong to themselves."
+
+msgid "Stille liegt über der Welt — die Natur hält den Atem an und wartet mit uns auf die Rückkehr des Lichts."
+msgstr "Silence lies upon the world — nature holds its breath and waits with us for the return of the light."
+
+msgid "Die Sonne sammelt neue Kraft — die Tage sind schon wieder im Werden, auch wenn der Winter erst begonnen hat."
+msgstr "The sun gathers new strength — the days are already in the making, though winter has only just begun."
+
+msgid "Die zwölfte Nacht: Die Julzeit endet, das neue Jahr tritt aus der Dunkelheit — möge es dir hold sein."
+msgstr "The twelfth night: the Yule tide ends, the new year steps out of the darkness — may it be kind to you."
+
+msgid "Die Winternächte beginnen — im alten Kalender endete hier das Sommerhalbjahr, und der Winter zog in die Hallen ein."
+msgstr "The Winternights begin — in the old calendar the summer half-year ended here, and winter moved into the halls."
+
+msgid "In diesen Nächten ehrte man die Elfen im Hof und die Dísir, die weiblichen Schutzmächte der Familie — ein stilles, häusliches Fest."
+msgstr "In these nights they honoured the elves of the homestead and the dísir, the female guardian powers of the family — a quiet, homely feast."
+
+msgid "Die dritte Winternacht geht — das Jahr neigt sich der dunklen Zeit zu. Halte die deinen nah."
+msgstr "The third winter night departs — the year leans toward the dark time. Hold your own close."
+
+msgid "Das Erntefest beginnt — die ersten Früchte des Jahres sind reif, das erste Brot wird gebacken. Freyr schenkt die Fülle der Felder."
+msgstr "The harvest feast begins — the first fruit of the year is ripe, the first bread is baked. Freyr grants the fullness of the fields."
+
+msgid "In den Rauhnächten räucherte man Haus und Stall — der Rauch sollte die unreine Zeit fernhalten und das Neue willkommen heißen."
+msgstr "In the rough nights they smoked house and stable — the smoke was to keep the unclean time away and welcome the new."
+
+msgid "Die Frauen spannen nicht in den Julnächten, so sagt der Brauch — die Spindel ruht, denn selbst die Arbeit hält inne."
+msgstr "The women did not spin in the Yule nights, so the custom says — the spindle rests, for even work pauses."
+
+msgid "Wer in den zwölf Nächten geboren wurde, dem sagte man nach, er könne mehr sehen als andere — die Zeit zeichnet ihre Kinder."
+msgstr "Those born in the twelve nights were said to see more than others — the tide marks its children."
+
+msgid "Brot und Bier stellte man nachts vor die Tür — eine Gabe für die Ahnen und die ziehenden Scharen, damit sie friedlich ziehen."
+msgstr "Bread and beer were set outside the door at night — a gift for the ancestors and the passing host, that they pass in peace."
+
+msgid "Das Haustblót zur Winterszeit — man opferte für guten Winterfrieden und dass die Vorräte reichen bis zum Frühjahr."
+msgstr "The autumn blót at winter's onset — they sacrificed for good winter-peace and that the stores last until spring."
+
+msgid "Jetzt zog das Vieh in die Ställe und die Scheunen waren voll — die Arbeit des Jahres war getan, die Zeit des Inneren begann."
+msgstr "Now the cattle moved into the stables and the barns were full — the year's work was done, the inward time began."
+
+msgid "Der erste Sommertag — im alten Kalender begann hier das Sommerhalbjahr. Man opferte für den Sieg: das Sigrblót."
+msgstr "The first day of summer — in the old calendar the summer half-year began here. They sacrificed for victory: the sigrblót."
+
+msgid "Das Þorrablót im tiefsten Winter — die Hallen füllen sich, das Feuer brennt, die Gemeinschaft feiert mitten in der kalten Zeit."
+msgstr "The þorrablót in deepest winter — the halls fill, the fire burns, the fellowship feasts amid the cold time."
+
+msgid "Der Disting — das Opfer für die Dísir und das Thing zu Uppsala. Die Schutzmächte der Familie werden in der späten Winterzeit geehrt."
+msgstr "The Disting — the sacrifice to the dísir and the thing at Uppsala. The guardian powers of the family are honoured in the late winter time."
