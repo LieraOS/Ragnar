@@ -18,7 +18,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use super::{fx_preview, wallpaper_anim, wallpaper_fx, wallpaper_map};
+use super::{fx_preview, wallpaper_anim, wallpaper_fx, wallpaper_fx_ini, wallpaper_map};
 
 /// (tile path, check badge) pairs so the badge can move on select.
 type Badges = Rc<RefCell<Vec<(String, gtk4::Label)>>>;
@@ -113,6 +113,39 @@ pub fn build() -> gtk4::Box {
         anim_row.append(&fx_btn);
     }
     page.append(&anim_row);
+
+    // Fullscreen pause: while a fullscreen app covers a monitor,
+    // its wallpaper sleeps at zero GPU cost — resources belong to
+    // the game or the film. Default on; users with hardware to
+    // spare may keep the animation alive underneath. Lives in the
+    // same effects ini the livewall hot-reloads every second, so
+    // the switch applies without any restart.
+    {
+        let pause_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        pause_row.append(&gtk4::Label::new(Some(&gettext(
+            "Pause effects while an app is fullscreen:",
+        ))));
+        let pause_sw = gtk4::Switch::new();
+        let ini = wallpaper_fx_ini::ini_path();
+        let cur = crate::panels::ini::read(&ini);
+        pause_sw.set_active(
+            crate::panels::ini::get(&cur, "behaviour", "fullscreen_pause").as_deref()
+                != Some("false"),
+        );
+        pause_sw.set_valign(gtk4::Align::Center);
+        pause_sw.connect_state_set(|_, on| {
+            let ini = wallpaper_fx_ini::ini_path();
+            let _ = crate::panels::ini::write_key(
+                &ini,
+                "behaviour",
+                "fullscreen_pause",
+                if on { "true" } else { "false" },
+            );
+            gtk4::glib::Propagation::Proceed
+        });
+        pause_row.append(&pause_sw);
+        page.append(&pause_row);
+    }
 
     let scrolled = gtk4::ScrolledWindow::new();
     scrolled.set_vexpand(true);

@@ -1,4 +1,5 @@
 # Ragnar Settings TODO
+- [x] 1.0.21: fullscreen-pause switch in the wallpaper panel — effects sleep under fullscreen apps by default, opt-out for strong hardware
 
 ## Phase A — skeleton
 

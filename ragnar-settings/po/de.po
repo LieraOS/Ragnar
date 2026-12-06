@@ -3535,3 +3535,5 @@ msgstr "Gilt für jeden Monitor ohne eigene Einstellung."
 
 msgid "Layouts apply instantly and per monitor — switching a monitor to spatial replaces its window view with the 3D scene. Windows keep running underneath."
 msgstr "Anordnungen greifen sofort und pro Monitor — ein Monitor im Spatial-Modus zeigt statt der Fenster die 3D-Szene. Die Fenster laufen darunter weiter."
+msgid "Pause effects while an app is fullscreen:"
+msgstr "Effekte pausieren, solange eine Anwendung im Vollbild ist:"

@@ -1,4 +1,5 @@
 # Ragnar Settings TODO (deutsch)
+- [x] 1.0.21: Fullscreen-Pause-Schalter im Hintergrundbild-Panel — Effekte schlafen bei Vollbild standardmäßig, abwählbar für starke Hardware
 
 ## Phase A — Grundgerüst
 
