@@ -111,18 +111,105 @@ pub fn festivals_of_year(year: i32) -> Vec<(u32, u32, Festival)> {
     v
 }
 
-/// Which festival falls on the given local date, if any.
-/// `y/m/d` are the LOCAL civil date — consumers pass their
-/// timezone-adjusted day, because a solstice at 23:00 UTC is
-/// already tomorrow in Tokyo and still yesterday in Honolulu.
-pub fn festival_on(year: i32, month: u32, day: u32) -> Option<Festival> {
-    // The solstice/equinox days are the same in the ephemeris frame
-    // and local frames for practical purposes — the one-minute ΔT
-    // is noise next to the timezone-aware caller contract.
-    festivals_of_year(year)
+/// Serial day count for a Gregorian civil date — the Hinnant
+/// algorithm, proleptic calendar. Serial arithmetic is what makes
+/// the Jól tide's year-boundary crossing a non-problem: 1 January
+/// is simply one more than 31 December, in any year.
+fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y } as i64;
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;                          // [0, 399]
+    let mp = ((m as i64) + 9) % 12;                   // Mar=0..Feb=11
+    let doy = (153 * mp + 2) / 5 + (d as i64) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+/// A festival tide — festivals are spans, not days: Jól is the
+/// twelve nights from midwinter to the year's turn, Winternights
+/// the three nights of the old vetrnætr. `day` is 1-based inside
+/// the tide, `days` its full length, so a consumer can tell the
+/// first night from the last.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Tide {
+    pub festival: Festival,
+    /// 1-based day within the tide.
+    pub day: u32,
+    /// Total length of the tide in days.
+    pub days: u32,
+}
+
+/// Length of a fixed festival tide in days. Sources, honestly
+/// labelled: Winternights follows the three nights of the old
+/// Norse vetrnætr (kept at its modern 31 Oct start, which is
+/// itself reconstructed practice, not saga dating). The quarter
+/// days and Freyfaxi have no attested span: one day each. Jól is
+/// not here — its length depends on the moving solstice.
+fn tide_len(f: Festival) -> u32 {
+    match f {
+        Festival::Jol => unreachable!(),
+        Festival::Winternights => 3,
+        _ => 1,
+    }
+}
+
+/// Start day and length of every tide touching `year`, as serial
+/// (start, len, festival) triples. Jól needs special care twice
+/// over: its length is whatever the astronomically moving solstice
+/// leaves until 1 January, and the tide begun last December spills
+/// into this January — so both years' tides are candidates.
+fn tides_touching(year: i32) -> Vec<(i64, u32, Festival)> {
+    let mut out = Vec::new();
+    let fixed = [
+        (10u32, 31u32, Festival::Winternights),
+        (8, 1, Festival::Freyfaxi),
+    ];
+    for (m, d, f) in fixed {
+        out.push((days_from_civil(year, m, d), tide_len(f), f));
+    }
+    for (which, fest) in [
+        (0usize, Festival::Ostara),
+        (1, Festival::Midsummer),
+        (2, Festival::HarvestEquinox),
+    ] {
+        let (_, m, d) = jde_to_civil(solstice_jde(year, which));
+        out.push((days_from_civil(year, m, d), 1, fest));
+    }
+    // Jól of the previous December reaches into this January;
+    // Jól of this December starts inside this year. Both count.
+    for y in [year - 1, year] {
+        let (_, m, d) = jde_to_civil(solstice_jde(y, 3));
+        let start = days_from_civil(y, m, d);
+        // Ends on 1 January inclusive — the night's length is the
+        // solstice's distance to the year's turn plus that day.
+        let end = days_from_civil(y + 1, 1, 1);
+        out.push((start, (end - start + 1) as u32, Festival::Jol));
+    }
+    out
+}
+
+/// Which festival tide holds the given local date, if any — and
+/// which day of the tide it is. `y/m/d` are the LOCAL civil date:
+/// consumers pass their timezone-adjusted day, because a solstice
+/// at 23:00 UTC is already tomorrow in Tokyo.
+pub fn tide_on(year: i32, month: u32, day: u32) -> Option<Tide> {
+    let today = days_from_civil(year, month, day);
+    tides_touching(year)
         .into_iter()
-        .find(|(m, d, _)| *m == month && *d == day)
-        .map(|(_, _, f)| f)
+        .find(|(start, len, _)| today >= *start && today < start + *len as i64)
+        .map(|(start, len, festival)| Tide {
+            festival,
+            day: (today - start) as u32 + 1,
+            days: len,
+        })
+}
+
+/// Which festival falls on the given local date, if any. True for
+/// EVERY day of the festival's tide — the snow of Jól does not
+/// melt after the first night. Consumers needing the position
+/// inside the tide use `tide_on`.
+pub fn festival_on(year: i32, month: u32, day: u32) -> Option<Festival> {
+    tide_on(year, month, day).map(|t| t.festival)
 }
 
 #[cfg(test)]
@@ -176,5 +263,44 @@ mod tests {
         assert_eq!(festival_on(2026, 8, 1), Some(Festival::Freyfaxi));
         assert_eq!(festival_on(2026, 12, 20), None);
         assert_eq!(festival_on(2026, 7, 15), None);
+    }
+
+    #[test]
+    fn jol_tide_runs_solstice_to_new_year() {
+        // 2026: solstice 21 Dec — the tide holds twelve nights,
+        // 21 Dec … 1 Jan, and crosses the year boundary.
+        let t = tide_on(2026, 12, 21).unwrap();
+        assert_eq!((t.festival, t.day, t.days), (Festival::Jol, 1, 12));
+        let t = tide_on(2026, 12, 31).unwrap();
+        assert_eq!((t.festival, t.day), (Festival::Jol, 11));
+        let t = tide_on(2027, 1, 1).unwrap();
+        assert_eq!((t.festival, t.day, t.days), (Festival::Jol, 12, 12));
+        // The morning after: silence again until the next festival.
+        assert_eq!(tide_on(2027, 1, 2), None);
+        assert_eq!(tide_on(2026, 12, 20), None);
+    }
+
+    #[test]
+    fn winternights_last_three_nights() {
+        let t = tide_on(2026, 10, 31).unwrap();
+        assert_eq!((t.festival, t.day, t.days), (Festival::Winternights, 1, 3));
+        assert_eq!(tide_on(2026, 11, 1).unwrap().day, 2);
+        assert_eq!(tide_on(2026, 11, 2).unwrap().day, 3);
+        assert_eq!(tide_on(2026, 11, 3), None);
+    }
+
+    #[test]
+    fn quarter_days_stay_single_days() {
+        let t = tide_on(2026, 8, 1).unwrap();
+        assert_eq!((t.festival, t.days), (Festival::Freyfaxi, 1));
+        assert_eq!(tide_on(2026, 8, 2), None);
+    }
+
+    #[test]
+    fn day_count_arithmetic_is_sound() {
+        let a = days_from_civil(2026, 12, 31);
+        let b = days_from_civil(2027, 1, 1);
+        assert_eq!(b - a, 1);
+        assert_eq!(days_from_civil(2027, 1, 1) - days_from_civil(2026, 1, 1), 365);
     }
 }
