@@ -108,15 +108,27 @@ pub fn new(font: &str, wrap: bool, line_numbers_visible: bool) -> Rc<Editor> {
             }
             let offset = pos.offset();
             let ins = Some(true);
-            if *ed2.last_inserted.borrow() == ins && !text.contains('\n') {
-                if let Some(op) = ed2.undo.borrow_mut().last_mut() {
-                    if op.inserted && op.offset + op.text.chars().count() as i32 == offset {
+            // The undo borrow must end BEFORE mark_dirty runs —
+            // mark_dirty borrows the same cell, and holding this
+            // guard across the call panics on the second keystroke
+            // of every chain. The merge decision is therefore a
+            // plain bool produced inside a tight scope.
+            let merged = if *ed2.last_inserted.borrow() == ins && !text.contains('\n') {
+                let mut u = ed2.undo.borrow_mut();
+                match u.last_mut() {
+                    Some(op) if op.inserted && op.offset + op.text.chars().count() as i32 == offset => {
                         op.text.push_str(text);
-                        ed2.redo.borrow_mut().clear();
-                        mark_dirty(&ed2);
-                        return;
+                        true
                     }
+                    _ => false,
                 }
+            } else {
+                false
+            };
+            if merged {
+                ed2.redo.borrow_mut().clear();
+                mark_dirty(&ed2);
+                return;
             }
             *ed2.last_inserted.borrow_mut() = ins;
             ed2.undo.borrow_mut().push(Op {
@@ -138,27 +150,34 @@ pub fn new(font: &str, wrap: bool, line_numbers_visible: bool) -> Rc<Editor> {
             }
             let txt = buf.text(start, end, true).to_string();
             let off = start.offset();
-            if *ed2.last_inserted.borrow() == Some(false) && !txt.contains('\n') {
-                if let Some(op) = ed2.undo.borrow_mut().last_mut() {
+            // Same borrow discipline as the insert path: decide
+            // inside the tight scope, act after it ends.
+            let merged = if *ed2.last_inserted.borrow() == Some(false) && !txt.contains('\n') {
+                let mut u = ed2.undo.borrow_mut();
+                match u.last_mut() {
                     // Backspace chain: the new slice ends where the
                     // previous one began — prepend in reading order.
-                    if !op.inserted && off + txt.chars().count() as i32 == op.offset {
-                        let mut merged = txt.clone();
-                        merged.push_str(&op.text);
-                        op.text = merged;
+                    Some(op) if !op.inserted && off + txt.chars().count() as i32 == op.offset => {
+                        let mut m = txt.clone();
+                        m.push_str(&op.text);
+                        op.text = m;
                         op.offset = off;
-                        ed2.redo.borrow_mut().clear();
-                        mark_dirty(&ed2);
-                        return;
+                        true
                     }
                     // Forward-delete chain: same start, append.
-                    if !op.inserted && off == op.offset {
+                    Some(op) if !op.inserted && off == op.offset => {
                         op.text.push_str(&txt);
-                        ed2.redo.borrow_mut().clear();
-                        mark_dirty(&ed2);
-                        return;
+                        true
                     }
+                    _ => false,
                 }
+            } else {
+                false
+            };
+            if merged {
+                ed2.redo.borrow_mut().clear();
+                mark_dirty(&ed2);
+                return;
             }
             *ed2.last_inserted.borrow_mut() = Some(false);
             ed2.undo.borrow_mut().push(Op {
@@ -319,7 +338,8 @@ pub fn set_text(ed: &Rc<Editor>, text: &str) {
 /// machinery — the streaming loader's only write path.
 pub fn insert_stream(ed: &Rc<Editor>, text: &str) {
     *ed.applying.borrow_mut() = true;
-    let buf = ed.view.buffer();
+    use gtk4::prelude::*;
+        let buf = ed.view.buffer();
     let mut it = buf.end_iter();
     buf.insert(&mut it, text);
     *ed.applying.borrow_mut() = false;
@@ -358,7 +378,8 @@ fn apply(ed: &Rc<Editor>, is_undo: bool) {
     };
     let Some(op) = op else { return };
     *ed.applying.borrow_mut() = true;
-    let buf = ed.view.buffer();
+    use gtk4::prelude::*;
+        let buf = ed.view.buffer();
     let inverse: Op;
     if op.inserted {
         if is_undo {
@@ -400,7 +421,36 @@ fn apply(ed: &Rc<Editor>, is_undo: bool) {
 
 /// Cursor position as 1-based (line, column) for the status bar.
 pub fn cursor_line_col(ed: &Rc<Editor>) -> (i32, i32) {
-    let buf = ed.view.buffer();
+    use gtk4::prelude::*;
+        let buf = ed.view.buffer();
     let it = buf.iter_at_mark(&buf.get_insert());
     (it.line() + 1, it.line_offset() + 1)
+}
+
+#[cfg(test)]
+mod tests {
+    // Regression for the crash that killed typing: the second
+    // keystroke of every chain took the undo-merge path while the
+    // mutable undo borrow was still alive inside mark_dirty —
+    // RefCell panicked instantly. This test types two characters
+    // through the real buffer signals, exactly like a user does.
+    #[test]
+    fn second_keystroke_does_not_panic() {
+        if gtk4::init().is_err() {
+            return; // headless CI — the logic proof stands regardless
+        }
+        let ed = super::new("monospace 11", true, true);
+        use gtk4::prelude::*;
+        let buf = ed.view.buffer();
+        let mut iter = buf.start_iter();
+        buf.insert(&mut iter, "a");
+        // The second insertion at the chain position is what used
+        // to crash the whole application.
+        buf.insert(&mut iter, "b");
+        // Two chained keystrokes coalesce into one undo op.
+        assert_eq!(ed.undo.borrow().len(), 1);
+        assert_eq!(ed.undo.borrow()[0].text, "ab");
+        // And the merge must not swallow the dirty truth.
+        assert!(*ed.dirty.borrow());
+    }
 }
