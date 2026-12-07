@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Ragnar Archive Manager
+Name[de]=Ragnar Archivverwaltung
+GenericName=Archive Manager
+GenericName[de]=Archivverwaltung
+Comment=Create, browse and extract archives
+Comment[de]=Archive erstellen, durchsehen und entpacken
+Exec=ragnar-fulla %U
+Icon=package-x-generic
+Terminal=false
+Categories=Utility;Archiving;Compression;GTK;
+Keywords=archive;zip;7z;tar;compress;extract;fulla;
+Keywords[de]=archiv;packen;entpacken;komprimieren;fulla;
+MimeType=application/zip;application/x-7z-compressed;application/x-tar;application/gzip;application/x-bzip2;application/x-xz;application/vnd.rar;application/x-compressed-tar;application/x-bzip-compressed-tar;application/x-xz-compressed-tar;
+StartupNotify=true

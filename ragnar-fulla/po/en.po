@@ -1,0 +1,228 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the ragnar-fulla package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: ragnar-fulla 0.1.0\n"
+"Report-Msgid-Bugs-To: projekt@lieraos.local\n"
+"POT-Creation-Date: 2026-12-07 17:19+0100\n"
+"PO-Revision-Date: 2026-12-07 18:00+0100\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: German <projekt@lieraos.local>\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Testing archive"
+msgstr "Testing archive"
+
+msgid "Integrity test passed — no errors found"
+msgstr "Integrity test passed — no errors found"
+
+msgid "Test cancelled"
+msgstr "Test cancelled"
+
+msgid "Integrity test failed"
+msgstr "Integrity test failed"
+
+msgid "Choose files to add"
+msgstr "Choose files to add"
+
+msgid "Adding files"
+msgstr "Adding files"
+
+msgid "Adding failed"
+msgstr "Adding failed"
+
+msgid "Nothing selected — select entries to delete"
+msgstr "Nothing selected — select entries to delete"
+
+msgid "Delete the selected entries from the archive?"
+msgstr "Delete the selected entries from the archive?"
+
+msgid "This cannot be undone."
+msgstr "This cannot be undone."
+
+msgid "Cancel"
+msgstr "Cancel"
+
+msgid "Delete"
+msgstr "Delete"
+
+msgid "Deleting entries"
+msgstr "Deleting entries"
+
+msgid "Deletion failed"
+msgstr "Deletion failed"
+
+msgid "Choose files to pack"
+msgstr "Choose files to pack"
+
+msgid "Create archive"
+msgstr "Create archive"
+
+msgid "Archive name:"
+msgstr "Archive name:"
+
+msgid "Format:"
+msgstr "Format:"
+
+msgid "Compression:"
+msgstr "Compression:"
+
+msgid "Store (no compression)"
+msgstr "Store (no compression)"
+
+msgid "Fast"
+msgstr "Fast"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Maximum"
+msgstr "Maximum"
+
+msgid "Password (optional):"
+msgstr "Password (optional):"
+
+msgid "Also encrypt file names"
+msgstr "Also encrypt file names"
+
+msgid "Create"
+msgstr "Create"
+
+msgid "Save archive as"
+msgstr "Save archive as"
+
+msgid "Creating archive"
+msgstr "Creating archive"
+
+msgid "Archive created"
+msgstr "Archive created"
+
+msgid "Creation cancelled"
+msgstr "Creation cancelled"
+
+msgid "Creation failed"
+msgstr "Creation failed"
+
+msgid "Folder"
+msgstr "Folder"
+
+msgid "Extract archive"
+msgstr "Extract archive"
+
+msgid "Extract selected entries"
+msgstr "Extract selected entries"
+
+msgid "Destination:"
+msgstr "Destination:"
+
+msgid "(no folder chosen)"
+msgstr "(no folder chosen)"
+
+msgid "Choose…"
+msgstr "Choose…"
+
+msgid "When files exist:"
+msgstr "When files exist:"
+
+msgid "Ask-less overwrite"
+msgstr "Ask-less overwrite"
+
+msgid "Skip existing files"
+msgstr "Skip existing files"
+
+msgid "Keep both (auto-rename)"
+msgstr "Keep both (auto-rename)"
+
+msgid "Extract"
+msgstr "Extract"
+
+msgid "Choose extraction folder"
+msgstr "Choose extraction folder"
+
+msgid "Extracting"
+msgstr "Extracting"
+
+msgid "Extraction complete"
+msgstr "Extraction complete"
+
+msgid "Extraction cancelled"
+msgstr "Extraction cancelled"
+
+msgid "Extraction failed"
+msgstr "Extraction failed"
+
+msgid "Password required"
+msgstr "Password required"
+
+msgid "This archive is encrypted. Enter its password:"
+msgstr "This archive is encrypted. Enter its password:"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Could not read the entry"
+msgstr "Could not read the entry"
+
+msgid "Binary content — a text preview is not meaningful here"
+msgstr "Binary content — a text preview is not meaningful here"
+
+msgid "Entry too large for a preview — extract it instead"
+msgstr "Entry too large for a preview — extract it instead"
+
+msgid "Preview"
+msgstr "Preview"
+
+msgid "New"
+msgstr "New"
+
+msgid "Open"
+msgstr "Open"
+
+msgid "Test"
+msgstr "Test"
+
+msgid "Add"
+msgstr "Add"
+
+msgid "Up one level"
+msgstr "Up one level"
+
+msgid "No archive open"
+msgstr "No archive open"
+
+msgid "Archive Manager"
+msgstr "Archive Manager"
+
+msgid "Open archive"
+msgstr "Open archive"
+
+msgid "Wrong password or unreadable archive"
+msgstr "Wrong password or unreadable archive"
+
+msgid "Cannot open archive"
+msgstr "Cannot open archive"
+
+msgid "Files"
+msgstr "Files"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Size"
+msgstr "Size"
+
+msgid "Packed"
+msgstr "Packed"
+
+msgid "Modified"
+msgstr "Modified"
+
+msgid "Encrypted"
+msgstr "Encrypted"

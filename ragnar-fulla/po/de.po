@@ -1,0 +1,258 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the ragnar-fulla package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: ragnar-fulla 0.1.0\n"
+"Report-Msgid-Bugs-To: projekt@lieraos.local\n"
+"POT-Creation-Date: 2026-12-07 17:19+0100\n"
+"PO-Revision-Date: 2026-12-07 18:00+0100\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: German <projekt@lieraos.local>\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Testing archive"
+msgstr "Archiv wird geprüft"
+
+msgid "Integrity test passed — no errors found"
+msgstr "Integritätsprüfung bestanden — keine Fehler gefunden"
+
+msgid "Test cancelled"
+msgstr "Prüfung abgebrochen"
+
+msgid "Integrity test failed"
+msgstr "Integritätsprüfung fehlgeschlagen"
+
+msgid "Choose files to add"
+msgstr "Dateien zum Hinzufügen wählen"
+
+msgid "Adding files"
+msgstr "Dateien werden hinzugefügt"
+
+msgid "Adding failed"
+msgstr "Hinzufügen fehlgeschlagen"
+
+msgid "Nothing selected — select entries to delete"
+msgstr "Nichts ausgewählt — wählen Sie Einträge zum Löschen"
+
+msgid "Delete the selected entries from the archive?"
+msgstr "Die ausgewählten Einträge aus dem Archiv löschen?"
+
+msgid "This cannot be undone."
+msgstr "This cannot be undone."
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Deleting entries"
+msgstr "Einträge werden gelöscht"
+
+msgid "Deletion failed"
+msgstr "Löschen fehlgeschlagen"
+
+msgid "Choose files to pack"
+msgstr "Dateien zum Packen wählen"
+
+msgid "Create archive"
+msgstr "Archiv erstellen"
+
+msgid "Archive name:"
+msgstr "Archivname:"
+
+msgid "Format:"
+msgstr "Format:"
+
+msgid "Compression:"
+msgstr "Kompression:"
+
+msgid "Store (no compression)"
+msgstr "Speichern (keine Kompression)"
+
+msgid "Fast"
+msgstr "Schnell"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Maximum"
+msgstr "Maximal"
+
+msgid "Password (optional):"
+msgstr "Passwort (optional):"
+
+msgid "Also encrypt file names"
+msgstr "Auch Dateinamen verschlüsseln"
+
+msgid "Create"
+msgstr "Erstellen"
+
+msgid "Save archive as"
+msgstr "Archiv speichern unter"
+
+msgid "Creating archive"
+msgstr "Archiv wird erstellt"
+
+msgid "Archive created"
+msgstr "Archiv erstellt"
+
+msgid "Creation cancelled"
+msgstr "Erstellung abgebrochen"
+
+msgid "Creation failed"
+msgstr "Erstellung fehlgeschlagen"
+
+msgid "Folder"
+msgstr "Ordner"
+
+msgid "Extract archive"
+msgstr "Archiv entpacken"
+
+msgid "Extract selected entries"
+msgstr "Ausgewählte Einträge entpacken"
+
+msgid "Destination:"
+msgstr "Ziel:"
+
+msgid "(no folder chosen)"
+msgstr "(kein Ordner gewählt)"
+
+msgid "Choose…"
+msgstr "Wählen …"
+
+msgid "When files exist:"
+msgstr "When files exist:"
+
+msgid "Ask-less overwrite"
+msgstr "Ohne Rückfrage überschreiben"
+
+msgid "Skip existing files"
+msgstr "Vorhandene Dateien überspringen"
+
+msgid "Keep both (auto-rename)"
+msgstr "Beide behalten (automatisch umbenennen)"
+
+msgid "Extract"
+msgstr "Entpacken"
+
+msgid "Choose extraction folder"
+msgstr "Zielordner wählen"
+
+msgid "Extracting"
+msgstr "Wird entpackt"
+
+msgid "Extraction complete"
+msgstr "Entpacken abgeschlossen"
+
+msgid "Extraction cancelled"
+msgstr "Entpacken abgebrochen"
+
+msgid "Extraction failed"
+msgstr "Entpacken fehlgeschlagen"
+
+msgid "Password required"
+msgstr "Passwort erforderlich"
+
+msgid "This archive is encrypted. Enter its password:"
+msgstr "Dieses Archiv ist verschlüsselt. Geben Sie das Passwort ein:"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Could not read the entry"
+msgstr "Eintrag konnte nicht gelesen werden"
+
+msgid "Binary content — a text preview is not meaningful here"
+msgstr "Binärer Inhalt — eine Textvorschau ist hier nicht sinnvoll"
+
+msgid "Entry too large for a preview — extract it instead"
+msgstr "Eintrag zu groß für eine Vorschau — entpacken Sie ihn stattdessen"
+
+msgid "Preview"
+msgstr "Vorschau"
+
+msgid "New"
+msgstr "Neu"
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "Test"
+msgstr "Prüfen"
+
+msgid "Add"
+msgstr "Hinzufügen"
+
+msgid "Up one level"
+msgstr "Eine Ebene höher"
+
+msgid "No archive open"
+msgstr "Kein Archiv geöffnet"
+
+msgid "Archive Manager"
+msgstr "Archivverwaltung"
+
+msgid "Open archive"
+msgstr "Archiv öffnen"
+
+msgid "Wrong password or unreadable archive"
+msgstr "Falsches Passwort oder unlesbares Archiv"
+
+msgid "Cannot open archive"
+msgstr "Archiv kann nicht geöffnet werden"
+
+msgid "Files"
+msgstr "Dateien"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Size"
+msgstr "Größe"
+
+msgid "Packed"
+msgstr "Gepackt"
+
+msgid "Modified"
+msgstr "Geändert"
+
+msgid "Encrypted"
+msgstr "Verschlüsselt"
+
+msgid "About"
+msgstr "Über"
+
+msgid "Ragnar Archive Manager"
+msgstr "Ragnar Archivverwaltung"
+
+msgid "The archive manager of the Ragnar desktop. Create, browse, verify and extract archives: zip, 7z, the tar family, and everything 7-Zip can read."
+msgstr "Die Archivverwaltung des Ragnar-Desktops. Archive erstellen, durchsehen, prüfen und entpacken: zip, 7z, die tar-Familie und alles, was 7-Zip lesen kann."
+
+msgid "This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version."
+msgstr "Dieses Programm ist freie Software: Sie dürfen es unter den Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder verändern — entweder Version 3 der Lizenz oder (nach Ihrer Wahl) jeder neueren Version."
+
+msgid "Archive root"
+msgstr "Archivwurzel"
+
+msgid "Saved back into the archive"
+msgstr "Zurück ins Archiv gespeichert"
+
+msgid "Write-back failed"
+msgstr "Zurückschreiben fehlgeschlagen"
+
+msgid "Format cannot be updated — change stays in the copy"
+msgstr "Format nicht aktualisierbar — Änderung bleibt in der Kopie"
+
+msgid "Rewriting archive…"
+msgstr "Archiv wird neu geschrieben…"
+
+msgid "Finishing archive writes before closing…"
+msgstr "Archiv-Schreibvorgänge werden vor dem Schließen abgeschlossen…"

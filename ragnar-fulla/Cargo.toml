@@ -1,0 +1,26 @@
+[package]
+name = "ragnar-fulla"
+version = "0.1.0"
+authors = ["Jörg Schröder", "LieraOS Project <projekt@lieraos.local>"]
+edition = "2021"
+description = "Fulla — the Ragnar archive manager, GTK4"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+gtk4 = { version = "0.9", features = ["v4_10"] }
+gettext-rs = { version = "0.7", features = ["gettext-system"] }
+
+[package.metadata.deb]
+maintainer = "Jörg Schröder <projekt@lieraos.local>"
+section = "utils"
+priority = "optional"
+depends = "$auto, p7zip-full, tar"
+assets = [
+    ["target/release/ragnar-fulla", "usr/bin/", "755"],
+    ["data/org.lieraos.ragnar.Fulla.desktop", "usr/share/applications/", "644"],
+    ["target/locale/de/LC_MESSAGES/ragnar-fulla.mo", "usr/share/locale/de/LC_MESSAGES/", "644"],
+    ["target/locale/en/LC_MESSAGES/ragnar-fulla.mo", "usr/share/locale/en/LC_MESSAGES/", "644"],
+]
+
+[profile.release]
+debug = true
