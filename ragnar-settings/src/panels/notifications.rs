@@ -76,7 +76,6 @@ fn write_livewall_seasonal(on: bool) {
     }
     if in_seasonal && !written {
         out.push_str(&format!("enabled={}\n", on));
-        written = true;
     }
     if !have_section {
         out.push_str(&format!("[seasonal]\nenabled={}\n", on));

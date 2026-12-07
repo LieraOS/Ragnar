@@ -8,6 +8,7 @@ pub mod about;
 pub mod accessibility;
 pub mod appearance;
 pub mod autostart;
+pub mod boot;
 pub mod cloud;
 pub mod common;
 pub mod compositor;
@@ -15,6 +16,8 @@ pub mod datetime;
 pub mod default_apps;
 pub mod desktop;
 pub mod display;
+pub mod drivers;
+pub mod greeter;
 pub mod ini;
 pub mod input;
 pub mod language;
@@ -29,10 +32,12 @@ pub mod privacy;
 pub mod rcxml;
 pub mod shortcuts;
 pub mod sounds;
+pub mod services;
 pub mod storage;
 pub mod timeout_opts;
 pub mod updates;
 pub mod users;
+pub mod workspaces;
 pub mod windowrules;
 
 use gtk4::Widget;
@@ -46,12 +51,15 @@ pub fn build(id: &str) -> Option<Widget> {
         "about" => Some(about::build()),
         "notifications" => Some(notifications::build()),
         "appearance" => Some(appearance::build()),
+        "boot" => Some(boot::build()),
         "cloud" => Some(cloud::build()),
         "compositor" => Some(compositor::build()),
         "windowrules" => Some(windowrules::build()),
         "autostart" => Some(autostart::build()),
         "datetime" => Some(datetime::build()),
         "display" => Some(display::build()),
+        "drivers" => Some(drivers::build()),
+        "greeter" => Some(greeter::build()),
         "default-apps" => Some(default_apps::build()),
         "desktop" => Some(desktop::build()),
         "input" => Some(input::build()),
@@ -67,6 +75,8 @@ pub fn build(id: &str) -> Option<Widget> {
         "sounds" => Some(sounds::build()),
         "storage" => Some(storage::build()),
         "users" => Some(users::build()),
+        "workspaces" => Some(workspaces::build()),
+        "services" => Some(services::build()),
         other => placeholder::build(other),
     }
 }

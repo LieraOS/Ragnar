@@ -9,6 +9,7 @@
 // Deliberately no Location section: GeoClue is not installed, a
 // toggle would be a dead switch.
 
+use crate::i18n::msgid;
 use gettextrs::gettext;
 use gtk4::prelude::*;
 use gtk4::{gio, Box, ListBox, Orientation};
@@ -51,14 +52,15 @@ pub fn build() -> gtk4::Widget {
 
     // -- Lock delay after blank --------------------------------------------
     const OPTS: &[(i32, &str)] = &[
-        (0, "Immediately"),
-        (30, "30 seconds"),
-        (60, "1 minute"),
-        (300, "5 minutes"),
-        (600, "10 minutes"),
+        (0, msgid("Immediately")),
+        (30, msgid("30 seconds")),
+        (60, msgid("1 minute")),
+        (300, msgid("5 minutes")),
+        (600, msgid("10 minutes")),
     ];
     let cur = s.uint("lock-delay") as i32;
-    let dd = gtk4::DropDown::from_strings(&OPTS.iter().map(|o| o.1).collect::<Vec<_>>());
+    let labels: Vec<String> = OPTS.iter().map(|o| gettext(o.1)).collect();
+    let dd = gtk4::DropDown::from_strings(&labels.iter().map(String::as_str).collect::<Vec<_>>());
     if let Some(i) = OPTS.iter().position(|o| o.0 == cur) {
         dd.set_selected(i as u32);
     }

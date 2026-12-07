@@ -172,8 +172,9 @@ fn desktop_environment() -> String {
     std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "—".into())
 }
 
-/// The LieraOS origin story, rendered as wrapped paragraphs below the
-/// facts. Every string goes through gettext.
+/// The LieraOS origin story, rendered as wrapped paragraphs inside a
+/// collapsed expander below the facts — visible on demand, never in
+/// the way. Every string goes through gettext.
 fn story_section() -> gtk4::Widget {
     use gettextrs::gettext;
 
@@ -182,12 +183,18 @@ fn story_section() -> gtk4::Widget {
         .spacing(12)
         .build();
 
+    // The story lives behind a collapsed expander: the heading stays
+    // visible, the paragraphs only appear when the reader opens it.
     let heading = Label::builder()
         .label(gettext("The story of LieraOS"))
         .xalign(0.0)
         .build();
     heading.add_css_class("title-3");
-    section.append(&heading);
+
+    let expander = gtk4::Expander::builder()
+        .label_widget(&heading)
+        .expanded(false)
+        .build();
 
     for text in story_paragraphs() {
         let p = Label::builder()
@@ -203,7 +210,8 @@ fn story_section() -> gtk4::Widget {
         section.append(&p);
     }
 
-    section.upcast()
+    expander.set_child(Some(&section));
+    expander.upcast()
 }
 
 /// Story paragraphs, localized. The last one is the lore line that
@@ -211,10 +219,10 @@ fn story_section() -> gtk4::Widget {
 fn story_paragraphs() -> Vec<String> {
     use gettextrs::gettext;
     vec![
-        gettext("More than thirty years ago it began with the classic distributions: SuSE, Red Hat, Mandrake — tried them all, none stayed. Ubuntu was fine for a while, until GNOME 3. After years of wandering I landed on Debian — and stayed. Yet one question never let go: why did Debian, the foundation of so many distributions, always stand on the sidelines itself?"),
-        gettext("In my view it came down to the update philosophy. So I first built an entire system from scratch — my own package manager, no base at all. It worked, but it was too much for one person alone. Then I returned to Debian — not because Debian was bad, quite the opposite: I still like Debian today, and countless distributions rightly build upon it. I began shaping Debian into what I wanted: a good mix of stability and modern software, fit for gaming too, without giving up current drivers. Small changes here, my own programs there — tools that work the way they should, instead of needing two programs for one task."),
+        gettext("More than thirty years ago my journey began with the classic distributions of those days. I tried many of them over the years — some for months, some for years — yet none of them ever became home. The search went on."),
+        gettext("At one point I did the most radical thing: I built an entire system entirely from scratch — my own package manager, no base at all. It worked, but it was too much for one person alone. So I made a different decision — not against anything, but for something. For Debian as a foundation: for its solidity and the decades of work it represents. Everything I build stands on that foundation, shaped the way I want it — stable and modern at once, fit for gaming, with current drivers, and with tools that work the way tools should: one tool for one task, done right."),
         gettext("That became a distribution: Liera — from Swedish, \"ally\", at its core a Debian derivative. And because my own programs had long grown beyond a mere distribution, LieraOS came to be — the entire open source world around Liera: the distribution, the desktop, the tools. The OS does not stand for \"Operating System\" but for Open Source. Everything is licensed under the GPL."),
-        gettext("The tools' names followed the Norse world that Liera belongs to: Ragnar, the desktop. Odin, the compositor — still in the making, yet written in Rust like nearly all of LieraOS; the name was pure consequence, for just as Odin laid down the order of things in the myths, the compositor lays down how everything appears. Valkyrie, the file manager — a name that simply belonged to this world. Heimdall, guardian of the Bifröst — here guardian of the network. Skald, the poet and singer of the Norse world — here for sound and music. Raven, the messenger who brings word — as ravens always have."),
+        gettext("The tools' names followed the Norse world that Liera belongs to: Ragnar, the desktop. Odin, the compositor — still in the making, yet written in Rust like nearly all of LieraOS; the name was pure consequence, for just as Odin laid down the order of things in the myths, the compositor lays down how everything appears. Valkyrie, the file manager — the name simply came to mind one day, and sometimes that is all the reason a name needs. Heimdall, guardian of the Bifröst — here guardian of the network. Skald, the poet and singer of the Norse world — here for sound and music. Raven, the messenger who brings word — as ravens always have."),
         format!("<i>{}</i>", gettext("And when the twilight of the gods comes, every error shall be counted and shown.")),
     ]
 }

@@ -54,14 +54,24 @@ pub fn build() -> gtk4::Widget {
             || prop("NTP").as_deref() == Some("true"),
     );
     ntp_sw.set_valign(gtk4::Align::Center);
-    ntp_sw.connect_state_set(|_, on| {
+    ntp_sw.connect_state_set(|sw, on| {
         call_bool("SetNTP", on);
+        // Read the truth back: a refused or cancelled write must
+        // not leave the switch showing a state the system rejects.
+        let sw = sw.clone();
+        gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
+            let real = prop("NTP").as_deref() == Some("true")
+                || prop("NTPSynchronized").as_deref() == Some("true");
+            if sw.is_active() != real {
+                sw.set_active(real);
+            }
+        });
         gtk4::glib::Propagation::Proceed
     });
     card.append(&row(
         &gettext("Automatic date & time"),
         &gettext("Sync via network time servers"),
-        ntp_sw.upcast(),
+        ntp_sw.clone().upcast(),
     ));
 
     // Row: timezone dropdown.
@@ -84,14 +94,42 @@ pub fn build() -> gtk4::Widget {
         dd.upcast(),
     ));
 
-    // Row: manual set — only meaningful with NTP off.
+    // Row: manual set — only meaningful with NTP off. timedated
+    // rejects SetTime while NTP runs, so the button is locked for
+    // as long as automatic sync is active instead of offering a
+    // write the service would refuse.
     let btn = gtk4::Button::with_label(&gettext("Set manually…"));
     btn.set_valign(gtk4::Align::Center);
+    btn.set_sensitive(!ntp_sw.is_active());
     btn.connect_clicked(set_dialog);
-    card.append(&row(
+    let man_row = row(
         &gettext("Manual date & time"),
         &gettext("Only when automatic sync is off"),
         btn.upcast(),
+    );
+    man_row.set_sensitive(!ntp_sw.is_active());
+    card.append(&man_row);
+    {
+        let man_row = man_row.clone();
+        ntp_sw.connect_state_notify(move |s| {
+            man_row.set_sensitive(!s.is_active());
+        });
+    }
+
+    // Row: hardware clock in local time — needed on dual-boot
+    // machines sharing the machine with Windows, which expects
+    // the RTC in local time rather than UTC.
+    let rtc_sw = gtk4::Switch::new();
+    rtc_sw.set_active(prop("LocalRTC").as_deref() == Some("true"));
+    rtc_sw.set_valign(gtk4::Align::Center);
+    rtc_sw.connect_state_set(|_, on| {
+        call_bool("SetLocalRTC", on);
+        gtk4::glib::Propagation::Proceed
+    });
+    card.append(&row(
+        &gettext("Hardware clock in local time"),
+        &gettext("For dual boot alongside Windows — normally off"),
+        rtc_sw.upcast(),
     ));
 
     page.append(&card);

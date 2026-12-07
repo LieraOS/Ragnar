@@ -70,12 +70,12 @@ pub fn build() -> gtk4::Widget {
         "org.gnome.desktop.session",
         "idle-delay",
         &[
-            (0, "Never"),
-            (60, "1 minute"),
-            (120, "2 minutes"),
-            (300, "5 minutes"),
-            (600, "10 minutes"),
-            (900, "15 minutes"),
+            (0, msgid("Never")),
+            (60, msgid("1 minute")),
+            (120, msgid("2 minutes")),
+            (300, msgid("5 minutes")),
+            (600, msgid("10 minutes")),
+            (900, msgid("15 minutes")),
         ],
     ));
     if let Some(r) = suspend_row(&gettext("Suspend on AC power"), "ac") {
@@ -312,7 +312,8 @@ fn choice_row(title: &str, schema: &str, key: &str, opts: &[(i64, &str)]) -> gtk
     };
     let cur = s.uint(key) as i64;
     let opts = opts_covering(opts, cur);
-    let dd = gtk4::DropDown::from_strings(&opts.iter().map(|o| o.1.as_str()).collect::<Vec<_>>());
+    let labels: Vec<String> = opts.iter().map(|o| gettext(o.1.as_str())).collect();
+    let dd = gtk4::DropDown::from_strings(&labels.iter().map(String::as_str).collect::<Vec<_>>());
     if let Some(i) = opts.iter().position(|o| o.0 == cur) {
         dd.set_selected(i as u32);
     }
@@ -344,8 +345,8 @@ fn choice_row(title: &str, schema: &str, key: &str, opts: &[(i64, &str)]) -> gtk
 /// entirely (no consumer would read the keys anyway).
 fn suspend_row(title: &str, rail: &str) -> Option<gtk4::ListBoxRow> {
     const OPTS: &[(i64, &str)] = &[
-        (0, "Never"),
-        (900, "15 minutes"),
+        (0, msgid("Never")),
+        (900, msgid("15 minutes")),
         (1800, "30 minutes"),
         (3600, "1 hour"),
         (7200, "2 hours"),
@@ -363,7 +364,8 @@ fn suspend_row(title: &str, rail: &str) -> Option<gtk4::ListBoxRow> {
     // Mirror the true value — see opts_covering for why the canned
     // list alone is not enough (schema default 1200s is unlisted).
     let opts = opts_covering(OPTS, cur);
-    let dd = gtk4::DropDown::from_strings(&opts.iter().map(|o| o.1.as_str()).collect::<Vec<_>>());
+    let labels: Vec<String> = opts.iter().map(|o| gettext(o.1.as_str())).collect();
+    let dd = gtk4::DropDown::from_strings(&labels.iter().map(String::as_str).collect::<Vec<_>>());
     if let Some(i) = opts.iter().position(|o| o.0 == cur) {
         dd.set_selected(i as u32);
     }

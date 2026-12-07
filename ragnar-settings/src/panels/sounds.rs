@@ -8,7 +8,7 @@
 // live in ~/.config/ragnar-settings/sounds.ini ([sounds], [events],
 // [volumes]); the notification sound is additionally written into
 // ragnar-raven's settings.ini — the file is the interface, so Raven
-// stays fully decoupled. "Open LieraAudio" launches the audio GUI.
+// stays fully decoupled. "Open volume control" launches Ragnar Skald.
 
 use crate::i18n::msgid;
 use gettextrs::gettext;
@@ -91,11 +91,12 @@ pub fn build() -> gtk4::Widget {
     trow.append(&tdd);
     page.append(&trow);
 
-    // Deep device/stream config lives in the dedicated audio app.
-    let open = gtk4::Button::with_label(&gettext("Open LieraAudio"));
+    // Deep device/stream config lives in the dedicated audio app
+    // (Ragnar Skald, formerly LieraAudio).
+    let open = gtk4::Button::with_label(&gettext("Open volume control"));
     open.set_halign(gtk4::Align::Start);
     open.connect_clicked(|_| {
-        let _ = std::process::Command::new("lieraaudio").spawn();
+        let _ = std::process::Command::new("ragnar-skald").spawn();
     });
     page.append(&open);
 

@@ -15,17 +15,6 @@ use gettextrs::gettext;
 use gtk4::prelude::*;
 use gtk4::{Box, ListBox, Orientation};
 
-/// Common XKB layouts offered in the keyboard dropdown.
-const LAYOUTS: &[(&str, &str)] = &[
-    ("de", "Deutsch"),
-    ("us", "English (US)"),
-    ("gb", "English (UK)"),
-    ("fr", "Français"),
-    ("es", "Español"),
-    ("it", "Italiano"),
-    ("pl", "Polski"),
-];
-
 /// Whether a touchpad exists on this machine (sysfs check — no
 /// libinput privileges needed).
 fn has_touchpad() -> bool {
@@ -298,20 +287,91 @@ fn choice_row(title: &str, scope: &str, key: &str, opts: &[(&str, &str)]) -> gtk
 }
 
 /// XKB layout dropdown (writes `<layout>` inside <keyboard>).
+/// Offers the machine's complete canonical layout set — the same
+/// list the language panel uses — instead of a hardcoded handful,
+/// because the session compositor accepts every layout XKB knows.
+/// A multi-layout value (comma-separated) or one outside the
+/// canonical list is shown as-is so the user's setup is never
+/// misrepresented or silently rewritten.
 fn layout_row() -> gtk4::ListBoxRow {
-    let labels: Vec<&str> = LAYOUTS.iter().map(|o| o.1).collect();
-    let dd = gtk4::DropDown::from_strings(&labels);
-    let cur = rcxml::get_keyboard("layout").unwrap_or_else(|| "de".into());
-    if let Some(i) = LAYOUTS.iter().position(|o| o.0 == cur) {
+    let layouts = crate::panels::common::xkb_layouts();
+    // The live layout comes from the keyboard-layout service —
+    // labwc reads XKB_DEFAULT_LAYOUT from the session environment
+    // file, never from rc.xml; the service owns that file through
+    // the compositor bridge.
+    let cur = current_layout_dbus().unwrap_or_else(|| "de".into());
+    let canonical = layouts.iter().any(|(c, _)| *c == cur);
+    // Display labels: "description (code)" — the code disambiguates
+    // variants sharing a description prefix.
+    let mut labels: Vec<String> = layouts
+        .iter()
+        .map(|(c, d)| format!("{} ({})", d, c))
+        .collect();
+    let mut ids: Vec<String> = layouts.iter().map(|(c, _)| c.clone()).collect();
+    if !canonical {
+        labels.insert(0, cur.clone());
+        ids.insert(0, cur.clone());
+    }
+    let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let dd = gtk4::DropDown::from_strings(&refs);
+    dd.set_enable_search(true);
+    if let Some(i) = ids.iter().position(|c| *c == cur) {
         dd.set_selected(i as u32);
     }
-    dd.connect_selected_notify(|d| {
-        if let Some((id, _)) = LAYOUTS.get(d.selected() as usize) {
-            rcxml::set_keyboard("layout", id);
-            rcxml::reload();
+    dd.connect_selected_notify(move |d| {
+        if let Some(id) = ids.get(d.selected() as usize) {
+            set_layout_dbus(id);
         }
     });
     row(&gettext("Keyboard layout"), dd.upcast())
+}
+
+/// Read the active session layout from org.lieraos.ragnar.KeyboardLayout.
+/// The service is the broker in front of the compositor bridge that
+/// owns XKB_DEFAULT_LAYOUT in the session environment file.
+fn current_layout_dbus() -> Option<String> {
+    let out = std::process::Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--dest",
+            "org.lieraos.ragnar.KeyboardLayout",
+            "--object-path",
+            "/org/lieraos/ragnar/KeyboardLayout",
+            "--method",
+            "org.freedesktop.DBus.Properties.Get",
+            "org.lieraos.ragnar.KeyboardLayout",
+            "CurrentLayout",
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let s = String::from_utf8_lossy(&out.stdout).to_string();
+    let a = s.find('\'')? + 1;
+    let b = s.rfind('\'')?;
+    (b > a).then(|| s[a..b].to_string())
+}
+
+/// Request a layout change through the service — the bridge writes
+/// the environment file, reloads the compositor and syncs localed.
+/// The value is single-quoted for the GVariant text parser because
+/// multi-layout strings contain commas.
+fn set_layout_dbus(layout: &str) {
+    let _ = std::process::Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--dest",
+            "org.lieraos.ragnar.KeyboardLayout",
+            "--object-path",
+            "/org/lieraos/ragnar/KeyboardLayout",
+            "--method",
+            "org.lieraos.ragnar.KeyboardLayout.SetKeyboardLayout",
+        ])
+        .arg(format!("'{layout}'"))
+        .output();
 }
 
 /// Read helper: "keyboard" scope → keyboard block, "mouse" → the

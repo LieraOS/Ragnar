@@ -46,6 +46,30 @@ pub fn switch_row(
     card.append(&common::row(title, subtitle, sw.upcast()));
 }
 
+/// Switch row bound to a `<tag attr="yes|no">` attribute — some
+/// compositor blocks (window switcher, margins) carry their
+/// settings as attributes instead of child elements.
+pub fn attr_switch_row(
+    card: &gtk4::ListBox,
+    title: &str,
+    subtitle: &str,
+    tag: &'static str,
+    attr: &'static str,
+    default: bool,
+) {
+    let cur = rcxml::get_attr(tag, attr)
+        .map(|v| matches!(v.trim(), "yes" | "true" | "1"))
+        .unwrap_or(default);
+    let sw = gtk4::Switch::builder()
+        .active(cur)
+        .valign(gtk4::Align::Center)
+        .build();
+    sw.connect_state_notify(move |s| {
+        apply(|| rcxml::set_attr(tag, attr, if s.is_active() { "yes" } else { "no" }));
+    });
+    card.append(&common::row(title, subtitle, sw.upcast()));
+}
+
 /// Integer spin row bound to a `<section><key>N</key>` element.
 pub fn spin_row(
     card: &gtk4::ListBox,
@@ -171,4 +195,33 @@ pub fn locked_row(card: &gtk4::ListBox, title: &str, cap: crate::backend::compos
     let row = common::row(title, &note, icon.upcast());
     row.set_sensitive(false);
     card.append(&row);
+}
+
+/// Dropdown for the switcher OSD style — writes the `style`
+/// attribute of the `<osd>` element nested inside `<windowSwitcher>`
+/// (never the top-level osd, which belongs to workspace switching).
+pub fn osd_style_row(card: &gtk4::ListBox) {
+    use crate::i18n::msgid;
+    const OPTS: &[(&str, &str)] = &[
+        ("classic", msgid("Classic list")),
+        ("thumbnail", msgid("Thumbnail grid")),
+    ];
+    let cur = rcxml::get_attr_in("windowSwitcher", "osd", "style")
+        .unwrap_or_else(|| "classic".into());
+    let labels: Vec<String> = OPTS.iter().map(|(_, l)| gettext(*l)).collect();
+    let dd = gtk4::DropDown::from_strings(&labels.iter().map(String::as_str).collect::<Vec<_>>());
+    if let Some(i) = OPTS.iter().position(|(id, _)| *id == cur) {
+        dd.set_selected(i as u32);
+    }
+    dd.set_valign(gtk4::Align::Center);
+    dd.connect_selected_notify(move |d| {
+        if let Some((id, _)) = OPTS.get(d.selected() as usize) {
+            apply(|| rcxml::set_attr_in("windowSwitcher", "osd", "style", id));
+        }
+    });
+    card.append(&common::row(
+        &gettext("Switcher appearance"),
+        &gettext("How the window list looks while switching."),
+        dd.upcast(),
+    ));
 }

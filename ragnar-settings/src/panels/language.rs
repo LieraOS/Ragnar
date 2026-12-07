@@ -86,14 +86,27 @@ pub fn build() -> gtk4::Widget {
         "LC_TIME|LC_NUMERIC|LC_MEASUREMENT",
     ));
 
-    // -- Read-only rows: current VC/X11 keymap state -----------------------
-    let vc = extract(&status, "VC Keymap:").unwrap_or_else(|| "—".into());
+    // -- System keyboard layout (drives the text console) -----------------
+    // Debian generates the console keymap at boot from the XKB layout
+    // in /etc/default/keyboard (console-setup + ckbcomp), so the
+    // canonical switch is the system XKB layout itself — written via
+    // localed's SetX11Keyboard with conversion, never a file edit.
     let x11 = extract(&status, "X11 Layout:").unwrap_or_else(|| "—".into());
-    card.append(&info_row(&gettext("Console keymap"), &vc));
-    card.append(&info_row(
-        &gettext("Keyboard layout"),
-        &format!("{x11}  ·  {}", gettext("change under Mouse & Keyboard")),
-    ));
+    card.append(&keymap_row());
+
+    // The X11 layout lives in the Mouse & Keyboard panel: instead of
+    // a textual hint the row IS the way there — value plus chevron,
+    // the whole row activates the jump.
+    let jump = jump_row(&gettext("Keyboard layout"), &x11);
+    card.append(&jump);
+    {
+        let jump = jump.clone();
+        card.connect_row_activated(move |_, row| {
+            if row == &jump {
+                crate::ui::nav::navigate_to("input");
+            }
+        });
+    }
 
     page.append(&card);
 
@@ -113,7 +126,10 @@ pub fn build() -> gtk4::Widget {
 fn extract(status: &str, key: &str) -> Option<String> {
     for line in status.lines() {
         if let Some(pos) = line.find(key) {
-            let rest = line[pos + key.len()..].trim_end();
+            // "Key: value" lines carry a space after the colon —
+            // trim both ends or the first whitespace search lands
+            // on position zero and the value is silently dropped.
+            let rest = line[pos + key.len()..].trim();
             // Stop at the next key separator for inline lists.
             let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
             let v = rest[..end].trim().to_string();
@@ -150,12 +166,97 @@ fn locale_row(
     row_widget(title, sub, dd.upcast())
 }
 
-/// Read-only info row.
-fn info_row(title: &str, value: &str) -> gtk4::ListBoxRow {
+
+
+/// System keyboard configuration (layout, model, variant) read from
+/// /etc/default/keyboard — the file console-setup generates the
+/// text-console keymap from at boot. This is the real state; localed's
+/// "VC Keymap" reads the upstream KEYMAP= format Debian does not use.
+fn keyboard_conf() -> (String, String, String) {
+    let contents = std::fs::read_to_string("/etc/default/keyboard").unwrap_or_default();
+    let (mut layout, mut model, mut variant) = (String::new(), "pc105".to_string(), String::new());
+    for line in contents.lines() {
+        if let Some(v) = line.strip_prefix("XKBLAYOUT=") {
+            layout = v.trim_matches('"').to_string();
+        } else if let Some(v) = line.strip_prefix("XKBMODEL=") {
+            model = v.trim_matches('"').to_string();
+        } else if let Some(v) = line.strip_prefix("XKBVARIANT=") {
+            variant = v.trim_matches('"').to_string();
+        }
+    }
+    (layout, model, variant)
+}
+
+/// Dropdown row for the system-wide keyboard layout. Writes through
+/// localed's SetX11Keyboard with convert=true — the canonical,
+/// polkit-authorised path that updates both the system default and
+/// the console keymap derivation in one step.
+fn keymap_row() -> gtk4::ListBoxRow {
+    let (cur, model, variant) = keyboard_conf();
+    let layouts = crate::panels::common::xkb_layouts();
+    let labels: Vec<String> = layouts
+        .iter()
+        .map(|(code, desc)| {
+            if desc.is_empty() {
+                code.clone()
+            } else {
+                format!("{desc} ({code})")
+            }
+        })
+        .collect();
+    let dd = gtk4::DropDown::from_strings(&labels.iter().map(String::as_str).collect::<Vec<_>>());
+    dd.set_enable_search(true);
+    dd.set_valign(gtk4::Align::Center);
+    if let Some(i) = layouts.iter().position(|(code, _)| *code == cur) {
+        dd.set_selected(i as u32);
+    }
+    let codes: Vec<String> = layouts.iter().map(|(c, _)| c.clone()).collect();
+    dd.connect_selected_notify(move |d| {
+        let Some(code) = codes.get(d.selected() as usize) else {
+            return;
+        };
+        if *code == cur {
+            return;
+        }
+        let _ = Command::new("gdbus")
+            .args([
+                "call",
+                "--system",
+                "--dest",
+                BUS,
+                "--object-path",
+                OBJ,
+                "--method",
+                "org.freedesktop.locale1.SetX11Keyboard",
+                code,
+                &model,
+                &variant,
+                "",
+                "true", // convert — update the console keymap too
+                "true", // interactive — allow polkit auth prompt
+            ])
+            .output();
+    });
+    row_widget(
+        &gettext("Console keymap"),
+        &gettext("System-wide keyboard layout — the text console keymap is generated from it"),
+        dd.upcast(),
+    )
+}
+
+/// Activatable row showing a dimmed value and a forward chevron —
+/// clicking it jumps to the panel that owns the setting.
+fn jump_row(title: &str, value: &str) -> gtk4::ListBoxRow {
+    let trailing = Box::new(Orientation::Horizontal, 6);
+    trailing.set_valign(gtk4::Align::Center);
     let l = gtk4::Label::new(Some(value));
     l.add_css_class("dim-label");
-    l.set_valign(gtk4::Align::Center);
-    row_widget(title, "", l.upcast())
+    let chevron = gtk4::Image::from_icon_name("go-next-symbolic");
+    trailing.append(&l);
+    trailing.append(&chevron);
+    let row = row_widget(title, "", trailing.upcast());
+    row.set_activatable(true);
+    row
 }
 
 /// Generic row: title+subtitle left, control right.

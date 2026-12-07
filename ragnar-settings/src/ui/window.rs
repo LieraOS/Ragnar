@@ -19,6 +19,8 @@ use gtk4::{Button, Orientation, ScrolledWindow, SearchEntry, Stack, StackTransit
 
 use crate::registry::{Action, Entry};
 
+use super::nav;
+
 /// Stack page names.
 const PAGE_HUB: &str = "hub";
 const PAGE_PANEL: &str = "panel";
@@ -133,6 +135,16 @@ impl SettingsWindow {
         });
         this.wire_signals();
         this.show_hub("");
+
+        // In-app panel jumps (e.g. language -> input): the closure
+        // upgrades a weak reference, so the window is never kept
+        // alive artificially.
+        let weak = Rc::downgrade(&this);
+        nav::register(move |id| {
+            if let Some(this) = weak.upgrade() {
+                this.open_panel(id);
+            }
+        });
         this
     }
 

@@ -149,6 +149,94 @@ pub fn set_attr(tag: &str, attr: &str, val: &str) {
     let _ = std::fs::write(rc_path(), t);
 }
 
+/// Write `attr="val"` on an element nested inside a named parent:
+/// `<parent><tag …attr=val…>` — required for blocks like the window
+/// switcher's `<osd>`, because the same tag also exists at top level
+/// with different meaning. Creates the child inside the parent when
+/// absent; never touches matching tags outside the parent.
+pub fn set_attr_in(parent: &str, tag: &str, attr: &str, val: &str) {
+    let mut t = read();
+    if t.is_empty() {
+        return;
+    }
+    let popen = format!("<{parent}");
+    let Some(ps) = t.find(&popen) else {
+        return;
+    };
+    // Self-closing parents carry no children — when the child must
+    // be inserted, the parent first expands into open/close form.
+    // `<windowSwitcher …/>` is the live case on systems whose
+    // configuration predates the schema change.
+    let Some(pgt) = t[ps..].find('>').map(|i| ps + i) else {
+        return;
+    };
+    let self_closing = t.as_bytes()[pgt - 1] == b'/';
+    if self_closing {
+        // Drop the trailing slash and append the closing tag, then
+        // fall through with positions recomputed on the expanded text.
+        t.replace_range(pgt - 1..pgt, "");
+        t.insert_str(pgt, &format!("</{parent}>"));
+    }
+    let pclose = format!("</{parent}>");
+    let Some(pe_rel) = t[ps..].find(&pclose) else {
+        return;
+    };
+    let pe = ps + pe_rel;
+    let tagpat = format!("<{tag}");
+    let body = &t[ps..pe];
+    if let Some(ts_rel) = body.find(&tagpat) {
+        let ts = ps + ts_rel;
+        let Some(gt) = t[ts..].find('>').map(|i| ts + i) else {
+            return;
+        };
+        let head = t[ts..gt].to_string();
+        let pat = format!("{attr}=\"");
+        if let Some(p) = head.find(&pat) {
+            let vs = ts + p + pat.len();
+            if let Some(ve) = t[vs..gt].find('"') {
+                t.replace_range(vs..vs + ve, val);
+            }
+        } else {
+            let trimmed = head.trim_end().len();
+            let ins = if head[..trimmed].ends_with('/') {
+                ts + trimmed - 1
+            } else {
+                gt
+            };
+            let pre = if t.as_bytes()[ins - 1].is_ascii_whitespace() {
+                ""
+            } else {
+                " "
+            };
+            t.insert_str(ins, &format!("{pre}{attr}=\"{val}\""));
+        }
+    } else {
+        // Child absent — insert self-closing right after the
+        // parent's opening tag line.
+        let Some(gt) = t[ps..].find('>').map(|i| ps + i) else {
+            return;
+        };
+        t.insert_str(gt + 1, &format!("\n\t\t<{tag} {attr}=\"{val}\"/>"));
+    }
+    let _ = std::fs::write(rc_path(), t);
+}
+
+/// Read `attr` of a tag nested inside `parent` — mirror of
+/// `set_attr_in`.
+pub fn get_attr_in(parent: &str, tag: &str, attr: &str) -> Option<String> {
+    let t = read();
+    let ps = t.find(&format!("<{parent}"))?;
+    let pe = ps + t[ps..].find(&format!("</{parent}>"))?;
+    let body = &t[ps..pe];
+    let ts = body.find(&format!("<{tag}"))?;
+    let head_end = body[ts..].find('>')?;
+    let head = &body[ts..ts + head_end];
+    let pat = format!("{attr}=\"");
+    let p = head.find(&pat)? + pat.len();
+    let e = head[p..].find('"')?;
+    Some(head[p..p + e].to_string())
+}
+
 /// Read `attr="val"` from the first element matching `<tag …`
 /// (same disambiguation as `set_attr`).
 pub fn get_attr(tag: &str, attr: &str) -> Option<String> {

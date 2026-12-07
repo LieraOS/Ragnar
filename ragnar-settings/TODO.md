@@ -1,5 +1,44 @@
 # Ragnar Settings TODO
+- [x] pending release: window switcher (Alt-Tab) settings in the compositor panel — live previews, highlight outlines, unshade-on-switch (preview/outlines/unshade attributes, schema-verified against installed labwc 0.20.3; the legacy style/allWorkspaces attributes in existing rc.xml files are dead weight since the 0.8-era schema change). New attr_switch_row widget + regression test for attribute writes into self-closing legacy elements. OSD style/field layout still unexposed.
+- [x] pending release: audio rename fallout fixed — sound tile and the system-sounds panel button pointed at the long-renamed "lieraaudio"; both now launch ragnar-skald. Button is function-named ("Open volume control"), tile appears in the hub again since the requirement check can find its binary. Dead store warning in notifications seasonal write removed.
+- [x] pending release: tile restructure after honest audit — "Panel and desktop" was mislabelled (no panel layout, no applets inside); now "Desktop" (icons only). New "Workspaces" tile (count, names, popup time — moved out of the compositor panel, normal mode). Autostart unified: XDG entries + session file + environment in one panel, deep sections advanced-gated. Language panel: console keymap became a real system-layout dropdown (localed SetX11Keyboard, convert), keyboard-layout row now jumps to Mouse & Keyboard via new in-app panel navigation; locale extraction whitespace bug fixed. About story rewritten nameless/argumentation-free, now collapsible.
 - [x] 1.0.21: fullscreen-pause switch in the wallpaper panel — effects sleep under fullscreen apps by default, opt-out for strong hardware
+
+## The master plan — the complete settings center
+
+Goal: everything configurable without touching a file, layered safety
+(normal vs advanced), small honest tiles, every visible control real.
+Ordered in phases; each item is one verified build round.
+
+### Phase 1 audit tracker (read/write/effect per row)
+- done: MAJOR audit catch — keyboard layout dropdown wrote <layout> into rc.xml's <keyboard>, an element labwc never parses (xkb config lives in the session environment file only); rewired to the live org.lieraos.ragnar.KeyboardLayout D-Bus service (SetKeyboardLayout/CurrentLayout verified by introspection). XKB options depth (compose key etc.) blocked: XKB_DEFAULT_OPTIONS is owned by the bridge — needs a service-side setter in ragnar-keyboard-layout first
+- done: input panel hardcoded layout list replaced by canonical XKB list shared with language panel; untranslated timeout labels in power/privacy/timeout_opts now msgid-marked and translated
+- done: display (smoke test: live arrangement canvas, per-mode controls, revert path — deep interaction audit still open), nightlight (full chain verified: switch → schema → running daemon → gammastep), hub tiles, compositor (+workspaces), about, language, datetime (2 repairs: manual-row lock under NTP, NTP write-back sync; 1 addition: LocalRTC dual-boot switch), accessibility (clean)
+- open: notifications, appearance, desktop, workspaces rows, sounds, updates, default-apps, shortcuts, media, input, power, storage, printers, cloud, privacy, users, windowrules, autostart rows
+
+### Phase 1 — truth in existing panels
+- [ ] row-by-row function audit of every panel; every dead or locked row
+      must either work, explain its lock, or disappear (suspects: power,
+      removable media, night light disabled rows)
+
+### Phase 2 — system depth (beyond what KDE/GNOME offer)
+- [ ] Drivers panel: kernel driver state, nvidia/mesa choice, per-device view
+- [ ] System services panel: systemd units inspect/enable/disable — advanced only
+- [ ] Boot & kernel panel: kernel selection, boot parameters — deep-advanced, dangerous
+- [x] Firewall eliminated by measurement: no firewall tooling installed on Liera — a panel would be an empty shell; becomes relevant when the distro ships one
+
+### Phase 3 — desktop breadth (parity plus)
+- [ ] Login screen settings (greeter theme/behaviour)
+- [ ] Input methods (fcitx/ibus) for CJK and complex scripts
+- [ ] XKB depth in Mouse & Keyboard: compose key, caps-lock behaviour, level-3 — advanced section
+- [ ] Window switcher behaviour/appearance (labwc supports it, unreachable today)
+- [ ] Display colour profiles (ICC)
+- [ ] Game controller calibration/test
+
+### Phase 4 — Odin surface
+- [ ] unlock the seven reserved depths (blur, animations, layouts, gestures,
+      window groups, scratchpad, mirroring) as Odin implements them;
+      detection and lock architecture already in place
 
 ## Phase A — skeleton
 

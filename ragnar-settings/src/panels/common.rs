@@ -128,3 +128,35 @@ pub fn schema_lookup(schema_id: &str, key: &str) -> Option<gtk4::gio::Settings> 
 pub fn schema_exists(schema_id: &str, key: &str) -> bool {
     schema_lookup(schema_id, key).is_some()
 }
+
+/// XKB layouts from the canonical rules list: code + English
+/// description per line inside the "! layout" section of evdev.lst.
+/// Shared by the language panel (system-wide layout) and the input
+/// panel (session layout) so both offer the complete set the
+/// machine actually supports — never a hardcoded subset.
+pub fn xkb_layouts() -> Vec<(String, String)> {
+    let Ok(contents) = std::fs::read_to_string("/usr/share/X11/xkb/rules/evdev.lst") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut in_layouts = false;
+    for line in contents.lines() {
+        if line.starts_with("! layout") {
+            in_layouts = true;
+            continue;
+        }
+        if !in_layouts {
+            continue;
+        }
+        if line.starts_with('!') || line.trim().is_empty() {
+            break;
+        }
+        let trimmed = line.trim();
+        let Some(sp) = trimmed.find(char::is_whitespace) else {
+            continue;
+        };
+        let (code, desc) = (trimmed[..sp].to_string(), trimmed[sp..].trim().to_string());
+        out.push((code, desc));
+    }
+    out
+}

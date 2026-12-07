@@ -40,7 +40,7 @@ mod tests {
         subtitle: "Volume, devices and effects",
         icon: "audio-speakers-symbolic",
         category: "system",
-        action: Action::Launch("lierasound"),
+        action: Action::Launch("ragnar-skald"),
         requirement: Requirement::Always,
         keywords: &["audio", "volume", "microphone"],
     };

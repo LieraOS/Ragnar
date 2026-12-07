@@ -18,6 +18,7 @@ const FIXTURE: &str = "<labwc_config version=\"5\">\n\
     \t</snapping>\n\
     \t<font place=\"ActiveWindow\" name=\"Sans\" weight=\"Bold\" />\n\
     \t<font place=\"InactiveWindow\" name=\"Sans\" weight=\"Normal\" />\n\
+    \t<windowSwitcher style=\"thumbnail\" allWorkspaces=\"no\" />\n\
     </labwc_config>\n";
 
 #[test]
@@ -55,6 +56,40 @@ fn patcher_roundtrip() {
     set_attr("desktops", "number", "6");
     let t = read();
     assert!(t.contains("<desktops number=\"6\""));
+
+    // Regression: a new attribute lands inside an existing
+    // self-closing element — and legacy attributes from older
+    // compositor versions survive untouched (the live system
+    // carried exactly this pre-rename shape).
+    set_attr("windowSwitcher", "preview", "no");
+    assert_eq!(get_attr("windowSwitcher", "preview").as_deref(), Some("no"));
+    let t = read();
+    assert!(t.contains("style=\"thumbnail\""));
+    assert!(t.contains("allWorkspaces=\"no\""));
+    // Exactly one switcher element — no duplicate was appended.
+    assert_eq!(t.matches("<windowSwitcher").count(), 1);
+
+    // Parent-aware attribute write: the osd inside windowSwitcher
+    // gains a style attribute — a same-named tag elsewhere must
+    // never be hit (workspace switching has its own osd meaning).
+    set_attr_in("windowSwitcher", "osd", "style", "thumbnail");
+    assert_eq!(
+        get_attr_in("windowSwitcher", "osd", "style").as_deref(),
+        Some("thumbnail")
+    );
+    let t = read();
+    // written as a child of the switcher, not at top level
+    let ws = t.find("<windowSwitcher").unwrap();
+    let osd = t.find("<osd").unwrap();
+    assert!(osd > ws);
+    assert_eq!(t.matches("<osd").count(), 1);
+    // rewriting the same attribute replaces in place
+    set_attr_in("windowSwitcher", "osd", "style", "classic");
+    assert_eq!(
+        get_attr_in("windowSwitcher", "osd", "style").as_deref(),
+        Some("classic")
+    );
+    assert_eq!(read().matches("<osd").count(), 1);
 
     // Nested block via parent: <theme><titlebar><layout>.
     set_in(

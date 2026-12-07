@@ -59,9 +59,10 @@ fn catalog() -> &'static [Entry] {
 /// deep for the normal view register here — deep rows inside an
 /// otherwise normal panel guard themselves with
 /// `crate::advanced::enabled()` instead and do not belong in this
-/// list. Today: the compositor panel — deep rc.xml configuration
-/// that would otherwise mean editing files by hand.
-pub const ADVANCED_TILES: &[&str] = &["compositor", "windowrules", "autostart"];
+/// list. Today: the compositor and window-rules panels — deep
+/// rc.xml configuration that would otherwise mean editing files
+/// by hand.
+pub const ADVANCED_TILES: &[&str] = &["compositor", "windowrules", "services", "boot"];
 
 /// Entries belonging to `category`, in catalog order.
 pub fn entries_in(category: &str) -> Vec<&'static Entry> {

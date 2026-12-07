@@ -139,10 +139,17 @@ beim nächsten Hub-Aufbau bzw. Panel-Öffnen wirkt.
     (gio::VolumeMonitor)
 - **Gestartete Anwendungen** — Kacheln, die bestehende
   LieraOS-Werkzeuge öffnen:
-  - *Klang* → **LieraSound** (Lautstärke, Geräte, Effekte)
+  - *Klang* → **Ragnar Skald** (Lautstärke, Geräte, Effekte)
   - *Netzwerk & Bluetooth* → **Heimdall** (in Entwicklung)
   - *Software* → Übersicht installierter Anwendungen →
     **Liera Software Center**
+
+Neue Panels seit der Wahrheits-Audit-Phase:
+
+- **Systemdienste** — systemd-Units für System- und Benutzerbereich — Start/Stopp und Autostart, kritische Units gesperrt
+- **Treiber** — PCI-Hardware mit live Kernel-Treiberbindungen, NVIDIA-Treiberdetails
+- **Anmeldebildschirm** — lightdm-Greeter-Hintergrund mit Vorschau, geschrieben über pkexec
+- **Boot und Kernel** — Kernel-Wahrheit, GRUB-Wartezeit und Standard-Eintrag (erweitert)
 
 ## Übersetzungen
 

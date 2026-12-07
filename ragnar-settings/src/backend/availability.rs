@@ -26,11 +26,19 @@ pub fn satisfied(req: &Requirement) -> bool {
     }
 }
 
-/// Resolve `name` against every directory in `PATH`.
+/// Resolve `name` against every directory in `PATH` plus the
+/// standard system binary locations. Display managers, daemons and
+/// admin tools live in sbin — a user session PATH rarely includes
+/// them, and a tile whose backing service is installed must not
+/// vanish just because the shell never needed it.
 fn program_in_path(name: &str) -> bool {
-    std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).any(|dir| dir.join(name).is_file()))
-        .unwrap_or(false)
+    let mut dirs: Vec<std::path::PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    for extra in ["/usr/local/sbin", "/usr/sbin", "/sbin"] {
+        dirs.push(std::path::PathBuf::from(extra));
+    }
+    dirs.iter().any(|dir| dir.join(name).is_file())
 }
 
 /// Ask GSettings whether a schema id is installed.

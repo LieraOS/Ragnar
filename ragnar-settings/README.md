@@ -118,7 +118,7 @@ the next hub rebuild / panel open.
     with comments preserved; session-managed variables (keyboard,
     cursor, locale) show read-only.
 - **Launched apps** — tiles that open existing LieraOS tools:
-  - *Sound* → **LieraSound** (volume, devices, effects)
+  - *Sound* → **Ragnar Skald** (volume, devices, effects)
   - *Network & Bluetooth* → **Heimdall** (in development)
   - *Software* → installed-apps overview → **Liera Software Center**
 
@@ -233,6 +233,13 @@ LANGUAGE=de LOCALEDIR=target/locale cargo run   # run in German
   diesem Paket ausgeliefert und per `postinst` kompiliert) sowie eine
   Live-Sektion „Verbundene Geräte" mit gemounteten Wechseldatenträgern
   und Unmount-/Eject-Buttons.
+
+New panels since the truth-audit phase:
+
+- **System services** — systemd units for system and user scopes — start/stop and autostart switches, critical units locked
+- **Drivers** — PCI hardware with live kernel-driver bindings, NVIDIA driver details
+- **Login screen** — lightdm greeter background with preview, written through pkexec
+- **Boot and kernel** — kernel truth, GRUB timeout and default entry (advanced)
 
 ## Packaging
 

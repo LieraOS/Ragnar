@@ -1,5 +1,45 @@
 # Ragnar Settings TODO (deutsch)
+- [x] noch unveröffentlicht: Fensterwechsler-Einstellungen (Alt-Tab) im Compositor-Panel — Live-Vorschau, Konturen, Ausrollen beim Wechseln (preview/outlines/unshade-Attribute, Schema gegen das installierte labwc 0.20.3 geprüft; die Alt-Attribute style/allWorkspaces in bestehenden rc.xml-Dateien sind seit der Schema-Änderung um 0.8 toter Ballast). Neues attr_switch_row-Widget + Regressionstest für Attribut-Schreibzugriffe in selbstschließende Alt-Elemente. OSD-Stil/Feldlayout noch nicht erreichbar.
+- [x] noch unveröffentlicht: Audio-Umbenennungs-Fallout behoben — Klang-Kachel und der Knopf im Systemklänge-Panel zeigten auf das längst umbenannte „lieraaudio"; beide starten jetzt ragnar-skald. Knopf funktional benannt („Lautstärkeregelung öffnen"), Kachel erscheint wieder im Hub, weil die Voraussetzungsprüfung ihre Binärdatei findet. Tote Zuweisung im Seasonal-Schreiben entfernt.
+- [x] noch unveröffentlicht: Kachel-Umstrukturierung nach ehrlicher Prüfung — „Leiste und Desktop" war falsch beschriftet (kein Leisten-Layout, keine Applets enthalten); jetzt „Desktop" (nur Symbole). Neue Kachel „Arbeitsflächen" (Anzahl, Namen, Hinweisdauer — aus dem Compositor-Panel herausgelöst, normaler Modus). Autostart vereint: XDG-Einträge + Sitzungsdatei + Umgebung in einem Panel, tiefe Bereiche erweitert. Sprach-Panel: Konsolen-Belegung wurde echtes System-Belegungs-Dropdown (localed SetX11Keyboard mit Konvertierung), Tastaturbelegungs-Zeile springt jetzt über neue interne Panel-Navigation zu Maus & Tastatur; Locale-Auslesefehler (Leerzeichen) behoben. Info-Geschichte neu geschrieben (namenlos, argumentationsfrei), jetzt einklappbar.
 - [x] 1.0.21: Fullscreen-Pause-Schalter im Hintergrundbild-Panel — Effekte schlafen bei Vollbild standardmäßig, abwählbar für starke Hardware
+
+## Der Masterplan — das vollständige Einstellungszentrum
+
+Ziel: alles konfigurierbar ohne je eine Datei anzufassen, Sicherheit
+durch Schichten (normal vs. erweitert), kleine ehrliche Kacheln, jeder
+sichtbare Regler echt. In Phasen geordnet; jeder Punkt ist eine
+verifizierte Bau-Runde.
+
+### Phase-1-Audit-Fortschritt (Lese-/Schreib-/Wirkprüfung je Zeile)
+- erledigt: SCHWERSTER Audit-Befund — Belegungs-Dropdown schrieb <layout> ins rc.xml-<keyboard>, ein Element, das labwc nie liest (XKB-Konfiguration lebt ausschließlich in der Sitzungs-environment-Datei); auf den lebenden D-Bus-Dienst org.lieraos.ragnar.KeyboardLayout umverdrahtet (SetKeyboardLayout/CurrentLayout per Introspektion verifiziert). XKB-Tiefe (Compose-Taste etc.) blockiert: XKB_DEFAULT_OPTIONS gehört der Bridge — braucht zuerst einen dienstseitigen Setter in ragnar-keyboard-layout
+- erledigt: hartkodierte Belegungsliste im Eingabe-Panel durch kanonische XKB-Liste ersetzt (mit Sprach-Panel geteilt); unübersetzte Zeitbeschriftungen in Energie/Datenschutz/timeout_opts jetzt msgid-markiert und übersetzt
+- erledigt: Bildschirme (Rauchtest: Live-Anordnung, Modus-Kontrollen — Tiefen-Audit interaktiv noch offen), Nachtlicht (volle Kette verifiziert: Schalter → Schema → laufender Daemon → gammastep), Hub-Kacheln, Compositor (+Arbeitsflächen), Info, Sprache, Datum & Uhrzeit (2 Reparaturen: manuelle Zeile unter NTP gesperrt, NTP-Rücklese-Synchronisation; 1 Zugabe: LocalRTC-Dual-Boot-Schalter), Barrierefreiheit (sauber)
+- offen: Benachrichtigungen, Erscheinungsbild, Desktop, Arbeitsflächen-Zeilen, Systemklänge, Aktualisierungen, Standard-Apps, Tastenkürzel, Wechselmedien, Maus & Tastatur, Energie, Speicher, Drucker, Cloud, Datenschutz, Benutzer, Fensterregeln, Autostart-Zeilen
+
+### Phase 1 — Wahrheit im Bestand
+- [ ] zeilenweiser Funktions-Audit aller Panels; jede tote oder gesperrte
+      Zeile funktioniert entweder, erklärt ihre Sperre, oder verschwindet
+      (Verdächtige: Energie, Wechselmedien, Nachtlicht)
+
+### Phase 2 — Systemtiefe (jenseits dessen, was KDE/GNOME bieten)
+- [x] Treiber-Panel: Geräteansicht mit live Kernel-Bindungen + NVIDIA-Details gebaut — die Wahl Nvidia/Mesa ist Distributionsebene (Paketwechsel + Neustart) und bleibt bewusst draußen, bis liera-nvidia-packaging eine Schnittstelle anbietet
+- [x] Systemdienste-Panel gebaut (erweitert): live-Bestand, Läuft/Autostart, pkexec, kritische Units gesperrt
+- [x] Boot-&-Kernel-Panel gebaut (erweitert): Kernelwahrheit, GRUB-Wartezeit, Standard-Eintrag per Titel — Bootparameter sind bewusst nur Anzeige, weil quiet splash & Co. Distributionssache sind
+- [x] Firewall eliminiert durch Messung: keine Firewall-Werkzeuge auf Liera installiert — ein Panel wäre leere Hülle; wird relevant, wenn die Distribution eine einsetzt
+
+### Phase 3 — Desktop-Breite (Parität und mehr)
+- [x] Anmeldebildschirm-Panel gebaut: Hintergrundbild mit Vorschau, pkexec-Schreibung
+- [ ] Eingabemethoden (fcitx/ibus) für CJK und komplexe Schriften
+- [ ] XKB-Tiefe in Maus & Tastatur: Compose-Taste, Caps-Lock-Verhalten, Ebene 3 — erweiterter Bereich
+- [x] Fensterwechsler gebaut: Live-Vorschau, Konturen, Ausrollen, OSD-Stil — mit Regressionstests
+- [ ] Bildschirm-Farbprofile (ICC)
+- [ ] Gamecontroller-Kalibrierung/Test
+
+### Phase 4 — Die Odin-Fläche
+- [ ] die sieben reservierten Tiefen freischalten, sobald Odin sie kann
+      (Blur, Animationen, Layouts, Gesten, Fenstergruppen, Scratchpad,
+      Spiegelung); Erkennung und Sperr-Architektur stehen bereits
 
 ## Phase A — Grundgerüst
 

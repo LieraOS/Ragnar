@@ -15,13 +15,15 @@
 /// dynamically inserted entry when the stored value matches none
 /// of the canned dropdown entries.
 pub fn timeout_label(secs: i64) -> String {
+    use gettextrs::gettext;
     if secs % 3600 == 0 {
         let h = secs / 3600;
-        format!("{} hour{}", h, if h == 1 { "" } else { "s" })
+        let unit = if h == 1 { gettext("hour") } else { gettext("hours") };
+        format!("{} {}", h, unit)
     } else if secs % 60 == 0 {
-        format!("{} minutes", secs / 60)
+        format!("{} {}", secs / 60, gettext("minutes"))
     } else {
-        format!("{} seconds", secs)
+        format!("{} {}", secs, gettext("seconds"))
     }
 }
 
