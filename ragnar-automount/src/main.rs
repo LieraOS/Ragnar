@@ -84,7 +84,7 @@ fn main() {
     monitor.connect_volume_added(move |_, volume| {
         // Real hot-plug event: the configured event sound fires even
         // when automounting is disabled — they are separate settings.
-        let _ = std::process::Command::new("lieraaudio-sound")
+        let _ = std::process::Command::new("ragnar-skald-sound")
             .arg("device-added")
             .spawn();
         if automount_enabled() {
@@ -92,7 +92,7 @@ fn main() {
         }
     });
     monitor.connect_volume_removed(move |_, _| {
-        let _ = std::process::Command::new("lieraaudio-sound")
+        let _ = std::process::Command::new("ragnar-skald-sound")
             .arg("device-removed")
             .spawn();
     });
