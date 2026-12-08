@@ -1,3 +1,19 @@
+ragnar-desktop (1.0-56) forky; urgency=medium
+
+  * ragnar-view: desktop drag-and-drop re-architected. Icons are real
+    drag sources with a gdk::FileList payload — files drag from the
+    desktop into any application. The desktop itself now accepts
+    drops: copied at the drop point by default, never overwriting
+    (a "(copy)" suffix deduplicates); Shift held at drop time moves
+    instead, the source dying only after a fully successful copy.
+    Transfers are recursive — directories land with their whole
+    tree, symlinks copied as links — and run on worker threads, so
+    the canvas never stalls. Icon repositioning rides the same real
+    drags, across monitor edges. desktop.rs split into focused
+    modules, all within the 400-line project rule.
+
+ -- Jörg Schröder <projekt@lieraos.local>  Tue, 08 Dec 2026 15:14:42 +0100
+
 ragnar-desktop (1.0-55) forky; urgency=medium
 
   * ragnar-calc rebuilt: correct maths always — calculator percent

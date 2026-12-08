@@ -28,7 +28,16 @@ Kontextmenüs (rechts lokalisiert, de/en):
   (endgültig mit Rückfrage = Standard, oder Papierkorb) und
   sichtbare Einträge stellt der Benutzer in Ragnar Settings →
   „Panel und Desktop" ein (GSettings `org.lieraos.ragnar.view`).
-- Icons frei verschiebbar (Drag & Drop), Positionen bleiben
+- Icons sind echte Drag-Quellen: Dateien lassen sich vom Desktop
+  in jede Anwendung ziehen — die Nutzlast ist eine gdk::FileList,
+  die jedes Ziel versteht. Ziehen innerhalb des Desktops
+  positioniert um; Positionen bleiben erhalten. Aus anderen
+  Anwendungen abgelegte Dateien werden am Abwurfpunkt auf den
+  Desktop kopiert — nie überschreibend (Namensgleichheit wird mit
+  „(Kopie)" aufgelöst); wer im Moment des Abwurfs Shift hält,
+  verschiebt stattdessen — die Quelle fällt erst nach
+  vollständig erfolgreicher Kopie. Verzeichnisse landen mit ihrem
+  ganzen Baum — die Übertragung arbeitet rekursiv, keine hohle Hülle
   gespeichert (`~/.config/ragnar-view/layout`). Untermenü
   „Symbolanordnung": Am Raster ausrichten (Standard), Frei
   platzieren, Automatisch anordnen. „Sortieren nach" (Name, Datum,

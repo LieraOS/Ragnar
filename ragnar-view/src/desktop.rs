@@ -2,7 +2,7 @@
 //! The desktop surface: a bottom layer-shell window covering the
 //! main monitor, carrying the icons on a free-position canvas.
 
-use crate::items::{self, SortBy};
+use crate::items::SortBy;
 use crate::layout::{self, Arrange, Geo, Positions};
 use gtk4::prelude::*;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -16,47 +16,29 @@ pub struct Surface {
     pub(crate) settings: Option<gio::Settings>,
     /// Connector of the monitor this surface covers (`HDMI-A-1` …);
     /// also the key of its section in the shared layout.
-    conn: String,
-    /// The monitor this surface covers (for global coordinates).
-    mon: gtk4::gdk::Monitor,
+    pub(crate) conn: String,
     /// The primary output claims every unassigned item.
-    primary: bool,
-    geo: Cell<Geo>,
+    pub(crate) primary: bool,
+    pub(crate) geo: Cell<Geo>,
     /// All monitors' icon positions: conn → item id → position.
     /// Shared between surfaces — an id in one section is what makes
     /// an icon belong to that monitor.
-    shared: Rc<RefCell<std::collections::BTreeMap<String, Positions>>>,
+    pub(crate) shared: Rc<RefCell<std::collections::BTreeMap<String, Positions>>>,
     /// Every surface of the app (self included) for cross-monitor
     /// drags and connected-output checks.
     peers: std::rc::Weak<RefCell<Vec<Rc<Surface>>>>,
     /// Ids of the icons currently shown, in display order.
     pub(crate) shown: RefCell<Vec<String>>,
-    /// Item id → its widget on this canvas (reparenting-proof).
-    widgets: RefCell<std::collections::HashMap<String, gtk4::Widget>>,
-    selected: RefCell<Option<gtk4::Widget>>,
-    pending: Cell<bool>,
-    /// Ongoing icon drag, when one is in progress.
-    pub(crate) drag: RefCell<Option<Drag>>,
+    /// Item id → its widget on this canvas.
+    pub(crate) widgets: RefCell<std::collections::HashMap<String, gtk4::Widget>>,
+    /// Item id → the item itself, for drag payloads and menus.
+    pub(crate) items_map: RefCell<std::collections::HashMap<String, crate::items::Item>>,
+    pub(crate) selected: RefCell<Option<gtk4::Widget>>,
+    pub(crate) pending: Cell<bool>,
     /// Ids of all selected icons (rubber-band selection).
     pub(crate) sel: RefCell<std::collections::HashSet<String>>,
     /// Rubber band: (widget, anchor point) while dragging it out.
-    rubber: RefCell<Option<(gtk4::Widget, (f64, f64))>>,
-}
-
-/// State of an icon being dragged across the desktop.
-pub(crate) struct Drag {
-    /// Id of the dragged item.
-    pub id: String,
-    /// Its widget (moved on the canvas while dragging).
-    pub widget: gtk4::Widget,
-    /// Position where the drag started.
-    pub pos0: (i32, i32),
-    /// Pointer position at press, in window coordinates.
-    pub press: (f64, f64),
-    /// Whether the pointer moved past the drag threshold.
-    pub active: bool,
-    /// Other selected items pulled along: (id, widget, start pos).
-    pub others: Vec<(String, gtk4::Widget, (i32, i32))>,
+    pub(crate) rubber: RefCell<Option<(gtk4::Widget, (f64, f64))>>,
 }
 
 const PANEL_SCHEMA: &str = "org.lieraos.ragnar.panel";
@@ -120,7 +102,6 @@ impl Surface {
             fixed,
             settings: crate::prefs::settings(),
             conn,
-            mon: mon.clone(),
             primary,
             geo: Cell::new(Geo {
                 w: g.width(),
@@ -130,14 +111,15 @@ impl Surface {
             peers,
             shown: RefCell::new(Vec::new()),
             widgets: RefCell::new(std::collections::HashMap::new()),
+            items_map: RefCell::new(std::collections::HashMap::new()),
             selected: RefCell::new(None),
             pending: Cell::new(false),
-            drag: RefCell::new(None),
             sel: RefCell::new(std::collections::HashSet::new()),
             rubber: RefCell::new(None),
         });
         s.install_gestures();
         s.install_actions();
+        crate::dnd::install_drop_target(&s);
         s.watch();
         s
     }
@@ -154,9 +136,6 @@ impl Surface {
             if s.end_rubber(x, y) {
                 return;
             }
-            if s.end_drag(x, y) {
-                return;
-            }
             if s.over_icon(x, y) {
                 return;
             }
@@ -171,7 +150,11 @@ impl Surface {
         // in the (moving) widget's coordinate space.
         let motion = gtk4::EventControllerMotion::new();
         let s2 = self.clone();
-        motion.connect_motion(move |_, x, y| s2.update_drag(x, y));
+        motion.connect_motion(move |_, x, y| {
+            if s2.rubber_active() {
+                s2.update_rubber(x, y);
+            }
+        });
         self.window.add_controller(motion);
         let press = gtk4::GestureClick::new();
         press.set_button(1);
@@ -230,7 +213,7 @@ impl Surface {
             .map_or(Arrange::Grid, |s| Arrange::from_key(&s.string("arrange")))
     }
 
-    fn sort(&self) -> SortBy {
+    pub(crate) fn sort(&self) -> SortBy {
         self.settings
             .as_ref()
             .map_or(SortBy::Name, |s| SortBy::from_key(&s.string("sort-by")))
@@ -245,116 +228,11 @@ impl Surface {
     }
 
     /// Connector ids of every currently attached monitor.
-    fn connected(&self) -> std::collections::HashSet<String> {
+    pub(crate) fn connected(&self) -> std::collections::HashSet<String> {
         let mut c: std::collections::HashSet<String> =
             self.all_surfaces().iter().map(|s| s.conn.clone()).collect();
         c.insert(self.conn.clone());
         c
-    }
-
-    /// Sorting re-flows the icons: forget their positions (unless
-    /// auto-arranged) so they take grid cells in the new order.
-    fn resort(self: &Rc<Self>) {
-        if self.arrange() != Arrange::Auto {
-            let ids = self.shown.borrow().clone();
-            if let Some(p) = self.shared.borrow_mut().get_mut(&self.conn) {
-                ids.iter().for_each(|id| {
-                    p.remove(id);
-                });
-            }
-        }
-        self.refresh();
-    }
-
-    /// Debounced rebuild: bursts of file/mount signals collapse into
-    /// one refresh, always run from a timeout so no widget is
-    /// destroyed while one of its own handlers is still on the stack.
-    pub fn refresh(self: &Rc<Self>) {
-        if self.pending.replace(true) {
-            return;
-        }
-        let s = self.clone();
-        gtk4::glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || {
-            s.pending.set(false);
-            s.refresh_now();
-        });
-    }
-
-    /// Re-enumerate items, lay them out and rebuild the canvas.
-    /// An item shows on a monitor iff its id lives in that monitor's
-    /// layout section — or, on the primary only, when no connected
-    /// output has claimed it.
-    fn refresh_now(self: &Rc<Self>) {
-        self.drag.borrow_mut().take();
-        self.selected.replace(None);
-        self.sel.borrow_mut().clear();
-        while let Some(c) = self.fixed.first_child() {
-            self.fixed.remove(&c);
-        }
-        let list = items::enumerate(self.sort());
-        let connected = self.connected();
-        let mut mine = self
-            .shared
-            .borrow()
-            .get(&self.conn)
-            .cloned()
-            .unwrap_or_default();
-        let mut claim: Vec<String> = Vec::new();
-        let mut visible: Vec<String> = Vec::new();
-        for it in &list {
-            let id = it.id();
-            if mine.contains_key(&id) {
-                visible.push(id);
-                continue;
-            }
-            if !self.primary {
-                continue;
-            }
-            let home = self
-                .shared
-                .borrow()
-                .iter()
-                .find(|(c, p)| *c != &self.conn && p.contains_key(&id))
-                .map(|(c, _)| c.clone());
-            match home {
-                // Lives on a monitor that is attached right now.
-                Some(c) if connected.contains(&c) => {}
-                // Unassigned — or assigned to a monitor that is
-                // unplugged; the primary claims it.
-                _ => {
-                    claim.push(id.clone());
-                    visible.push(id);
-                }
-            }
-        }
-        let spots = layout::place(&visible, &mut mine, self.geo(), self.arrange());
-        {
-            let mut all = self.shared.borrow_mut();
-            for id in &claim {
-                for (c, p) in all.iter_mut() {
-                    if *c != self.conn && p.remove(id).is_some() {
-                        layout::save(c, p);
-                    }
-                }
-            }
-            if all.get(&self.conn) != Some(&mine) {
-                all.insert(self.conn.clone(), mine.clone());
-            }
-        }
-        layout::save(&self.conn, &mine);
-        let mut wmap = self.widgets.borrow_mut();
-        wmap.clear();
-        for (it, (x, y)) in list
-            .iter()
-            .filter(|it| visible.contains(&it.id()))
-            .zip(&spots)
-        {
-            let w = self.icon_widget(it);
-            self.fixed.put(&w, *x as f64, *y as f64);
-            wmap.insert(it.id(), w);
-        }
-        drop(wmap);
-        *self.shown.borrow_mut() = visible;
     }
 
     /// Pixel spot a drop at `raw` resolves to on this monitor.
@@ -405,7 +283,7 @@ impl Surface {
     }
 
     /// My section of the shared layout.
-    fn my_positions(&self) -> Positions {
+    pub(crate) fn positions_of(&self) -> Positions {
         self.shared
             .borrow()
             .get(&self.conn)
@@ -413,140 +291,9 @@ impl Surface {
             .unwrap_or_default()
     }
 
-    /// The surface whose monitor contains the global layout point.
-    fn surface_at(&self, gx: i32, gy: i32) -> Option<Rc<Surface>> {
-        self.all_surfaces().into_iter().find(|s| {
-            let g = s.mon.geometry();
-            gx >= g.x() && gx < g.x() + g.width() && gy >= g.y() && gy < g.y() + g.height()
-        })
-    }
-
-    /// Icon press reported by the gesture: remember the possible
-    /// drag; it only becomes one past the threshold in update_drag.
-    pub(crate) fn begin_drag(&self, id: &str, w: &gtk4::Widget, press: (f64, f64)) {
-        let mine = self.my_positions();
-        let pos = mine.get(id).copied().unwrap_or_default();
-        // Multi-select: every other selected icon moves along.
-        let others: Vec<(String, gtk4::Widget, (i32, i32))> = self
-            .sel
-            .borrow()
-            .iter()
-            .filter(|i| i.as_str() != id)
-            .filter_map(|i| {
-                let w = self.icon_of(i)?;
-                let p = mine.get(i).copied()?;
-                Some((i.clone(), w, p))
-            })
-            .collect();
-        if !self.sel.borrow().contains(id) {
-            // Dragging an unselected icon → it becomes the only one.
-            self.sel.borrow_mut().clear();
-        }
-        *self.drag.borrow_mut() = Some(Drag {
-            id: id.to_string(),
-            widget: w.clone(),
-            pos0: pos,
-            press,
-            active: false,
-            others,
-        });
-    }
-
     /// The widget showing icon `id` on this canvas.
-    fn icon_of(&self, id: &str) -> Option<gtk4::Widget> {
+    pub(crate) fn icon_of(&self, id: &str) -> Option<gtk4::Widget> {
         self.widgets.borrow().get(id).cloned()
-    }
-
-    /// Move a dragged widget onto whichever monitor canvas its
-    /// global position currently points at, reparenting it across
-    /// surfaces when it crosses an output edge. Outside every
-    /// monitor it stays clamped to this surface.
-    fn move_drag_widget(&self, id: &str, w: &gtk4::Widget, pos0: (i32, i32), dx: i32, dy: i32) {
-        let g = self.mon.geometry();
-        let (gx, gy) = (g.x() + pos0.0 + dx, g.y() + pos0.1 + dy);
-        let Some(t) = self.surface_at(gx, gy) else {
-            let local = self.geo().clamp((pos0.0 + dx, pos0.1 + dy));
-            self.fixed.move_(w, local.0 as f64, local.1 as f64);
-            return;
-        };
-        let tg = t.mon.geometry();
-        let local = t.geo().clamp((gx - tg.x(), gy - tg.y()));
-        if w.parent().and_then(|p| p.downcast::<gtk4::Fixed>().ok()) != Some(t.fixed.clone()) {
-            if let Some(old) = w.parent().and_then(|p| p.downcast::<gtk4::Fixed>().ok()) {
-                old.remove(w);
-            }
-            // Widget moved canvases: keep only the host's widget map.
-            for s in self.all_surfaces() {
-                s.widgets.borrow_mut().remove(id);
-            }
-            t.widgets.borrow_mut().insert(id.to_string(), w.clone());
-            t.fixed.put(w, local.0 as f64, local.1 as f64);
-        } else {
-            t.fixed.move_(w, local.0 as f64, local.1 as f64);
-        }
-    }
-
-    /// Pointer moved: past the threshold the icon follows 1:1 —
-    /// across monitor boundaries too.
-    fn update_drag(&self, x: f64, y: f64) {
-        if self.rubber.borrow().is_some() {
-            self.update_rubber(x, y);
-            return;
-        }
-        let mut guard = self.drag.borrow_mut();
-        let Some(d) = guard.as_mut() else { return };
-        if self.arrange() == Arrange::Auto {
-            *guard = None;
-            return;
-        }
-        let moved = (x - d.press.0).abs() + (y - d.press.1).abs();
-        if !d.active && moved < 6.0 {
-            return;
-        }
-        d.active = true;
-        let (dx, dy) = ((x - d.press.0) as i32, (y - d.press.1) as i32);
-        let (id, w, pos0) = (d.id.clone(), d.widget.clone(), d.pos0);
-        let others = d.others.clone();
-        drop(guard);
-        self.move_drag_widget(&id, &w, pos0, dx, dy);
-        for (id, w, pos0) in &others {
-            self.move_drag_widget(id, w, *pos0, dx, dy);
-        }
-    }
-
-    /// Release after a real drag: every icon lands on the monitor it
-    /// was dropped on and is re-assigned to that output. Returns
-    /// true when a drag was finished (suppress click handling).
-    fn end_drag(&self, x: f64, y: f64) -> bool {
-        let Some(d) = self.drag.borrow_mut().take() else {
-            return false;
-        };
-        if !d.active {
-            return false;
-        }
-        d.widget.remove_css_class("dragging");
-        let (dx, dy) = ((x - d.press.0) as i32, (y - d.press.1) as i32);
-        let g = self.mon.geometry();
-        let mut ids = vec![(d.id.clone(), d.pos0)];
-        ids.extend(d.others.iter().map(|(id, _, p)| (id.clone(), *p)));
-        for (id, pos0) in ids {
-            let (gx, gy) = (g.x() + pos0.0 + dx, g.y() + pos0.1 + dy);
-            match self.surface_at(gx, gy) {
-                Some(t) => {
-                    let tg = t.mon.geometry();
-                    t.drop_icon(&id, (gx - tg.x(), gy - tg.y()));
-                }
-                None => {
-                    self.drop_icon(&id, (pos0.0 + dx, pos0.1 + dy));
-                }
-            }
-        }
-        // Rebuild every canvas so icons land on their new monitor
-        // and vanish from the old one.
-        for s in self.all_surfaces() {
-            s.refresh();
-        }
-        true
     }
 
     /// Drop all icon highlights.
@@ -568,6 +315,11 @@ impl Surface {
         }
     }
 
+    /// The item behind `id`, when this canvas shows it.
+    pub(crate) fn item_of(&self, id: &str) -> Option<crate::items::Item> {
+        self.items_map.borrow().get(id).cloned()
+    }
+
     /// The item id of an icon widget on this canvas.
     fn id_of(&self, w: &gtk4::Widget) -> Option<String> {
         self.widgets
@@ -577,82 +329,4 @@ impl Surface {
             .map(|(k, _)| k.clone())
     }
 
-    /// Begin a rubber-band rectangle at (x, y) on empty desktop.
-    fn begin_rubber(&self, x: f64, y: f64) {
-        self.clear_selection();
-        let band = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-        band.add_css_class("rubber-band");
-        self.fixed.put(&band, x, y);
-        *self.rubber.borrow_mut() = Some((band.clone().upcast(), (x, y)));
-    }
-
-    /// Resize the rubber band to the pointer.
-    fn update_rubber(&self, x: f64, y: f64) {
-        let Some((band, (ax, ay))) = self.rubber.borrow().clone() else {
-            return;
-        };
-        let (rx, rw) = (ax.min(x), (x - ax).abs());
-        let (ry, rh) = (ay.min(y), (y - ay).abs());
-        self.fixed.move_(&band, rx, ry);
-        band.set_size_request(rw.max(1.0) as i32, rh.max(1.0) as i32);
-    }
-
-    /// Finish the rubber band: select every icon inside the rect.
-    /// Returns true when a band was active.
-    fn end_rubber(&self, x: f64, y: f64) -> bool {
-        let Some((band, (ax, ay))) = self.rubber.borrow_mut().take() else {
-            return false;
-        };
-        self.fixed.remove(&band);
-        let (x0, x1) = (ax.min(x), ax.max(x));
-        let (y0, y1) = (ay.min(y), ay.max(y));
-        if (x1 - x0) + (y1 - y0) < 8.0 {
-            return false; // was just a click — clear_selection already ran
-        }
-        let pos = self.my_positions();
-        for id in self.shown.borrow().clone() {
-            let Some(&(ix, iy)) = pos.get(&id) else {
-                continue;
-            };
-            let (cx, cy) = (
-                ix as f64 + crate::layout::ICON_W as f64 * 0.5,
-                iy as f64 + crate::layout::ICON_H as f64 * 0.5,
-            );
-            let inside = cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1;
-            if inside {
-                if let Some(w) = self.icon_of(&id) {
-                    w.add_css_class("selected");
-                    self.sel.borrow_mut().insert(id);
-                }
-            }
-        }
-        true
-    }
-
-    /// Rebuild icons when ~/Desktop, volumes, the primary monitor
-    /// or the arrangement/sort settings change.
-    fn watch(self: &Rc<Self>) {
-        if let Ok(mon) = items::desktop_dir()
-            .monitor_directory(gio::FileMonitorFlags::NONE, None::<&gio::Cancellable>)
-        {
-            let s = self.clone();
-            mon.connect_changed(move |_, _, _, _| s.refresh());
-            std::mem::forget(mon); // keep the monitor alive for the app lifetime
-        }
-        let vm = gio::VolumeMonitor::get();
-        for sig in ["mount-added", "mount-removed", "mount-changed"] {
-            let s = self.clone();
-            vm.connect_local(sig, false, move |_| {
-                s.refresh();
-                None
-            });
-        }
-        std::mem::forget(vm);
-        if let Some(cfg) = &self.settings {
-            let s = self.clone();
-            cfg.connect_changed(Some("arrange"), move |_, _| s.refresh());
-            let s = self.clone();
-            cfg.connect_changed(Some("sort-by"), move |_, _| s.resort());
-        }
-    }
 }

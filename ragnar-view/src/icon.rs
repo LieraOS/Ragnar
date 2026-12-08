@@ -27,6 +27,7 @@ impl Surface {
         v.append(&img);
         v.append(&lbl);
         self.attach_click(&v, it);
+        crate::dnd::attach_drag_source(self, &v, it);
         v.upcast()
     }
 
@@ -51,9 +52,6 @@ impl Surface {
                     // dragging it moves every selected icon.
                     if !s.sel.borrow().contains(&it.id()) {
                         s.select(&w);
-                    }
-                    if let Some(p) = at {
-                        s.begin_drag(&it.id(), &w, p);
                     }
                     if n == 2 {
                         items::open(&it);

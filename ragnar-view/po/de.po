@@ -99,3 +99,6 @@ msgstr "Andere Anwendungen"
 
 msgid "This permanently deletes and cannot be undone:"
 msgstr "Dies löscht endgültig und kann nicht rückgängig gemacht werden:"
+
+msgid "copy"
+msgstr "Kopie"

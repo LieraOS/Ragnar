@@ -27,8 +27,15 @@ Context menus (localized de/en):
   confirmation = default, or trash) and visible entries are set by
   the user in Ragnar Settings → "Panel and desktop" (GSettings
   `org.lieraos.ragnar.view`).
-- Icons can be dragged freely, positions are remembered
-  (`~/.config/ragnar-view/layout`). "Icon Arrangement" submenu:
+- Icons are real drag sources: drag a file off the desktop into
+  any application — the payload is a gdk::FileList every target
+  understands. Dragging within the desktop repositions; positions
+  are remembered (`~/.config/ragnar-view/layout`). Files dropped
+  in from other applications are copied onto the desktop at the
+  drop point — never overwriting (a "(copy)" suffix deduplicates);
+  holding Shift at the moment of the drop moves instead, the source
+  dying only after a fully successful copy. Directories land with
+  their whole tree — the transfer is recursive, not a hollow shell. "Icon Arrangement" submenu:
   Snap to Grid (default), Free Placement, Auto Arrange. "Sort by"
   (name, date, size, type) re-flows the icons into the grid once.
 - Menus always show in full without scrolling (GMenu sections
