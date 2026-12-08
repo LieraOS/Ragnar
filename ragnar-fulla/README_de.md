@@ -25,7 +25,10 @@ Es wird keine fremde Archiv-Oberfläche installiert oder benötigt.
   Formate, die nicht können, was sie versprechen würden)
 - **Archive verändern** — Dateien hinzufügen (Auswahl oder Drag &
   Drop aufs Fenster), Einträge löschen — nach jeder Änderung wird
-  die Archivwahrheit neu gelesen statt Annahmen zu vertrauen
+  die Archivwahrheit neu gelesen statt Annahmen zu vertrauen;
+  Dateien aufs leere Fenster gezogen öffnen stattdessen den
+  Erstellungsdialog mit eben diesen — der Archivname wird aus der
+  ersten Datei vorgeschlagen
 - **Integritätsprüfung** — vollständige Prüfsummen-Verifikation mit
   Ergebnisdialog, nicht nur Statuszeilen-Geflüster
 - **Verschlüsselte Archive** — Passwortabfrage, pro Archiv gemerkt:

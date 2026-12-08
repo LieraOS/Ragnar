@@ -29,5 +29,3 @@
 - Der Entpack-Fortschritt der tar-Familie ist stufenlos (tar meldet keine Prozente; der Balken vollendet sich am Ende) und Regel-Erinnerungen
 
 - fulla-Dateien bleiben innerhalb der 400±10-Zeilen-Projektregel
-- Der Desktop-Drag-out gehört zu ragnar-view (siehe dessen TODO) —
-  fulla empfängt nur; der Desktop kann derzeit nicht senden

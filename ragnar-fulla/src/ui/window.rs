@@ -410,9 +410,6 @@ fn wire_drop(main: &Rc<MainWindow>) {
         let drop = gtk4::DropTarget::new(typ, gtk4::gdk::DragAction::COPY);
         let main2 = main.clone();
         drop.connect_drop(move |_, value, _, _| {
-            if main2.state.archive.borrow().is_none() {
-                return false;
-            }
             let mut paths: Vec<PathBuf> = Vec::new();
             if let Ok(list) = value.get::<gtk4::gdk::FileList>() {
                 paths.extend(list.files().iter().filter_map(|f| f.path()));
@@ -421,28 +418,45 @@ fn wire_drop(main: &Rc<MainWindow>) {
                     paths.push(p);
                 }
             } else if let Ok(text) = value.get::<String>() {
-                // text/uri-list: one URI per line, comments start
-                // with # — percent-decoding covers the common
-                // space case, full URI parsing is overkill here.
+                // String drops arrive in BOTH shapes depending on
+                // the source and how the payload crossed the wire:
+                // file:// URIs (uri-list convention) and bare
+                // absolute paths — GTK serializes dragged files as
+                // plain path text for STRING targets. Accept both;
+                // anything else is not a file path and ignored.
+                // Percent-decoding covers the common space case,
+                // full URI parsing is overkill here.
                 for line in text.lines() {
-                    let line = line.trim();
+                    let line = line.trim_end_matches('\r').trim();
                     if line.is_empty() || line.starts_with('#') {
                         continue;
                     }
                     if let Some(rest) = line.strip_prefix("file://") {
                         paths.push(PathBuf::from(rest.replace("%20", " ")));
+                    } else if line.starts_with('/') {
+                        paths.push(PathBuf::from(line));
                     }
                 }
             }
             if paths.is_empty() {
                 return false;
             }
+            if main2.state.archive.borrow().is_none() {
+                // No archive open: the drop IS the intent to pack —
+                // start the create flow with exactly these files.
+                super::create_dialog::spawn_with_files(&main2, paths);
+                return true;
+            }
             add_paths(&main2, paths);
             true
         });
-        // Attached to the content list itself — the widget the
-        // pointer actually hovers, not the far-away window frame.
-        main.view.list.add_controller(drop);
+        // Attached to the window, not the entries list: an empty
+        // archive view collapses the list to zero height, so drops
+        // onto the empty window would miss it entirely. The event
+        // bubbles up from whatever the pointer hovers — rows and
+        // bare background alike — so one controller covers both
+        // the empty state and a filled archive.
+        main.window.add_controller(drop);
     }
 }
 

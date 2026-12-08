@@ -23,7 +23,9 @@ archive front-end is installed or needed anywhere on the system.
   that cannot do what they would promise)
 - **Archive modification** — add files (picker or drag and drop
   onto the window), delete entries, always re-reading the archive
-  truth after mutation instead of trusting assumptions
+  truth after mutation instead of trusting assumptions; files
+  dropped onto an empty window open the creation dialog with those
+  files instead, the archive name suggested from the first one
 - **Integrity test** — full checksum verification with a result
   dialog, not just a status-line whisper
 - **Encrypted archives** — password prompt, remembered per archive

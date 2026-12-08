@@ -8,7 +8,6 @@
 //! launch mechanism. The cache is per archive and wiped when the
 //! window closes — nothing stale survives the session.
 
-use gtk4::prelude::*;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 

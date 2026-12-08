@@ -53,6 +53,16 @@ pub fn spawn(main: &Rc<MainWindow>) {
     );
 }
 
+/// Start the create flow with files already chosen — dropped onto
+/// the empty window, for instance. The picker is skipped; the
+/// options dialog is the same one.
+pub fn spawn_with_files(main: &Rc<MainWindow>, paths: Vec<std::path::PathBuf>) {
+    if paths.is_empty() {
+        return;
+    }
+    ask_options(main, paths);
+}
+
 /// The options dialog — target name, format, level, encryption.
 fn ask_options(main: &Rc<MainWindow>, sources: Vec<std::path::PathBuf>) {
     let dlg = gtk4::Window::builder()
@@ -71,7 +81,16 @@ fn ask_options(main: &Rc<MainWindow>, sources: Vec<std::path::PathBuf>) {
 
     grid.attach(&gtk4::Label::new(Some(&tr("Archive name:"))), 0, 0, 1, 1);
     let name = gtk4::Entry::new();
-    name.set_text("archive.zip");
+    // Suggest the first source's stem as the archive name — the
+    // user dropping "bericht.pdf" expects "bericht.zip", not a
+    // generic placeholder. Falls back to "archive" for odd names.
+    let stem = sources
+        .first()
+        .and_then(|p| p.file_stem())
+        .map(|s| s.to_string_lossy().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "archive".into());
+    name.set_text(&format!("{stem}.zip"));
     name.set_hexpand(true);
     grid.attach(&name, 1, 0, 1, 1);
 

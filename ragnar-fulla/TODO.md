@@ -29,5 +29,3 @@
 
 - desktop.rs-sized files in other components aside: fulla files
   stay within the 400±10 line project rule
-- Desktop drag-out belongs to ragnar-view (see its TODO) — fulla
-  only receives; the desktop currently cannot send
