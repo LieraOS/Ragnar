@@ -37,7 +37,12 @@ impl InputPanel {
             .orientation(Orientation::Vertical)
             .spacing(6)
             .build();
-        let inner = EndpointPanel::new(Direction::Input, Rc::clone(&backend));
+        let inner = EndpointPanel::new(
+            Direction::Input,
+            Rc::clone(&backend),
+            Rc::clone(&settings),
+            Rc::clone(&persist),
+        );
         let effects = Rc::new(MicEffectsWidget::new(
             Rc::clone(&backend),
             settings,

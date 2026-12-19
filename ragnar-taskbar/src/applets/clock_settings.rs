@@ -45,7 +45,7 @@ pub fn open_settings(_parent: &gtk4::Label) {
     let now = glib_now();
 
     let dialog = gtk4::Window::builder()
-        .title(&crate::i18n::tr("Datum & Uhrzeit"))
+        .title(crate::i18n::tr("Datum & Uhrzeit"))
         .modal(false)
         .default_width(360)
         .build();

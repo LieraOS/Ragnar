@@ -81,7 +81,7 @@ pub fn build(_state: &State, vertical: bool) -> gtk4::Widget {
             let (lft, rgt, sw, h) = crate::menu::widget_span(&l);
             let win = crate::menu::shell(lft, rgt, sw, h);
             let items: Vec<(String, Box<dyn Fn() + 'static>)> = vec![(
-                crate::i18n::tr("Einrichten …").into(),
+                crate::i18n::tr("Einrichten …"),
                 Box::new({
                     let l = l.clone();
                     move || crate::applets::clock_settings::open_settings(&l)

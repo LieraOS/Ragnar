@@ -48,6 +48,13 @@ pub struct AudioConfig {
     /// config files written before the field existed.
     #[serde(default = "default_voice_pitch")]
     pub mic_voice_pitch: f32,
+    /// User-held permission for output overdrive up to 150 %. This is
+    /// a pure range preference, never a reflection of the current
+    /// volume: only the boost checkbox (a user click) may change it —
+    /// no volume event, sync pass or widget rebuild. The taskbar's
+    /// scroll cap reads the same key.
+    #[serde(default)]
+    pub boost_enabled: bool,
 }
 
 /// Serde default for `mic_voice_pitch` (matches `AudioConfig::default`).
@@ -74,6 +81,7 @@ impl Default for AudioConfig {
             mic_gate_level: 5.0,
             mic_echo_level: 0.0,
             mic_voice_pitch: 6.0,
+            boost_enabled: false,
         }
     }
 }
@@ -112,6 +120,7 @@ mod tests {
             "mic_gate",
             "mic_gate_level",
             "mic_echo_level",
+            "boost_enabled",
         ] {
             map.remove(key);
         }
@@ -124,6 +133,20 @@ mod tests {
         // Mid-range default from the serde default fn, not 0.0.
         assert_eq!(cfg.mic_gate_level, 5.0);
         assert_eq!(cfg.mic_echo_level, 0.0);
+        assert!(!cfg.boost_enabled);
+    }
+
+    /// The boost preference round-trips through JSON — it is the one
+    /// setting that must survive every mixer restart unchanged.
+    #[test]
+    fn boost_preference_roundtrips() {
+        let cfg = AudioConfig {
+            boost_enabled: true,
+            ..AudioConfig::default()
+        };
+        let json = serde_json::to_string(&cfg).expect("serialize");
+        let back: AudioConfig = serde_json::from_str(&json).expect("deserialize");
+        assert!(back.boost_enabled);
     }
 
     /// Mic fields round-trip through JSON.

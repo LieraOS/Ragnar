@@ -47,6 +47,13 @@ GTK4, über `wlr-layer-shell` gerendert.
 - Sensor-Applets (CPU/GPU/RAM/Mainboard) lesen sysfs-hwmon direkt —
   nvidia-smi-Fallback für proprietäre GPUs; eigene cmd:-Applets
   führen Shell-Befehle aus und zeigen deren Ausgabe
+- Lautstärke-Applet: das Mausrad über dem Lautsprecher-Symbol
+  verändert die Standard-Ausgabe in ±5-%-Schritten — die obere
+  Grenze folgt der in Skald gehaltenen Boost-Präferenz
+  (`audio_config.boost_enabled` in settings.json), niemals dem
+  aktuellen Pegel, sodass die Übersteuerung das Unterschreiten von
+  100 % überlebt; Linksklick → Regler pro Anwendung,
+  Rechtsklick → Skald öffnen / Effektkette umschalten
 - Menüs sind einzelne Fullscreen-Layer-Shell-Overlay-Surfaces —
   Außenklick oder ESC schließt, keine Input-Grabs
 - Rechtsklick auf freie Leistenfläche → Leistenmenü mit

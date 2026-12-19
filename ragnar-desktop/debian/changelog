@@ -1,3 +1,17 @@
+ragnar-desktop (1.0-57) forky; urgency=medium
+
+  * ragnar-taskbar: the scroll-wheel volume cap now follows the boost
+    preference persisted in Skald (audio_config.boost_enabled) instead
+    of deriving it from the current level — overdrive permission
+    survives scrolling below 100 %, exactly as the mixer's checkbox
+    promises. An externally boosted level is never collapsed by an
+    upward notch either. The decision logic is pinned by unit tests.
+  * ragnar-taskbar: three pre-existing clippy warnings cleaned up
+    (manual async fn in the volume popover, useless conversion in
+    the clock, needless borrow in the clock settings).
+
+ -- Jörg Schröder <projekt@lieraos.local>  Sat, 19 Dec 2026 18:03:44 +0100
+
 ragnar-desktop (1.0-56) forky; urgency=medium
 
   * ragnar-view: desktop drag-and-drop re-architected. Icons are real

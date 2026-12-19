@@ -16,8 +16,30 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use gtk4::{Box, CheckButton, Label, ListBox, ListBoxRow, Orientation, Scale, Widget};
 
+use crate::config::{AppSettings, ConfigPersistence};
+use crate::gui::boost_control::BoostControl;
 use crate::pipewire::backend::PwBackend;
 use crate::pipewire::types::{AudioEndpoint, BackendEvent, Direction, MAX_VOLUME};
+
+mod signals;
+
+/// Mirror the real volume into the slider — honestly. The display
+/// range follows reality (a level sitting above the cap must still
+/// show), but the boost *preference* itself is never touched here:
+/// it is a user-held setting, not a reflection of the current level.
+fn mirror_volume(scale: &Scale, percent: &Label, boost_active: bool, pct: f64) {
+    let cap = if boost_active {
+        f64::from(MAX_VOLUME) * 100.0
+    } else {
+        100.0
+    };
+    let upper = cap.max(pct);
+    if (scale.adjustment().upper() - upper).abs() > 0.5 {
+        scale.adjustment().set_upper(upper);
+    }
+    scale.set_value(pct.clamp(0.0, scale.adjustment().upper()));
+    percent.set_label(&format!("{pct:.0} %"));
+}
 
 /// Shared slot for the optional endpoint-selection callback
 /// (`set_on_select`) — boxed to keep the struct readable.
@@ -53,7 +75,7 @@ pub struct EndpointPanel {
     scale: Scale,
     percent_label: Label,
     mute_check: CheckButton,
-    boost_check: CheckButton,
+    boost: BoostControl,
     status: Label,
     /// Notified whenever the selected endpoint changes — the input
     /// panel uses it to aim the level meter at the active mic.
@@ -64,8 +86,14 @@ pub struct EndpointPanel {
 }
 
 impl EndpointPanel {
-    /// Create a panel for `direction`.
-    pub fn new(direction: Direction, backend: Rc<PwBackend>) -> Self {
+    /// Create a panel for `direction`; `settings`/`persist` carry the
+    /// boost preference the control restores from and writes back to.
+    pub fn new(
+        direction: Direction,
+        backend: Rc<PwBackend>,
+        settings: Rc<RefCell<AppSettings>>,
+        persist: Rc<ConfigPersistence>,
+    ) -> Self {
         let container = Box::builder()
             .orientation(Orientation::Vertical)
             .spacing(12)
@@ -134,17 +162,17 @@ impl EndpointPanel {
             .sensitive(false)
             .build();
         toggles.append(&mute_check);
-        // Boost is an output-only feature: on input endpoints the
-        // slider drives the hardware ADC gain directly, and any value
-        // beyond unity clips the capture path hard — input must stay
-        // at or below 100 %.
-        let boost_check = CheckButton::builder()
-            .label("Verstärkung (bis 150 %)")
-            .sensitive(false)
-            .visible(direction == Direction::Output)
-            .build();
-        toggles.append(&boost_check);
+        // Boost is a persisted user preference — the control owns the
+        // checkbox, the settings.json round-trip and the guarantee
+        // that nothing but a user click ever flips it.
+        let boost = BoostControl::new(direction, settings, persist);
+        toggles.append(boost.widget());
         container.append(&toggles);
+        // A restored preference must widen the slider right away —
+        // waiting for the first volume event would clamp the display.
+        if boost.is_active() {
+            scale.adjustment().set_upper(f64::from(MAX_VOLUME) * 100.0);
+        }
 
         let panel = Self {
             container,
@@ -158,7 +186,7 @@ impl EndpointPanel {
             scale,
             percent_label,
             mute_check,
-            boost_check,
+            boost,
             status,
             on_select: Rc::new(RefCell::new(None)),
             on_raw_select: Rc::new(RefCell::new(None)),
@@ -304,15 +332,12 @@ impl EndpointPanel {
     fn sync_controls(&self, ep: &AudioEndpoint) {
         self.updating.set(true);
         let pct = f64::from(ep.volume) * 100.0;
-        // Boost is a user-held preference: auto-ENABLE it when the real
-        // volume exceeds 100 % (reflecting actual state), but never
-        // auto-disable — dropping below 100 % must not switch it off.
-        if pct > 100.0 {
-            self.boost_check.set_active(true);
-        }
-        self.scale
-            .set_value(pct.clamp(0.0, self.scale.adjustment().upper()));
-        self.percent_label.set_label(&format!("{pct:.0} %"));
+        mirror_volume(
+            &self.scale,
+            &self.percent_label,
+            self.boost.is_active(),
+            pct,
+        );
         self.mute_check.set_active(ep.muted);
         // Controls stay locked until the first Props param arrived.
         self.set_controls_sensitive(ep.volume_known());
@@ -322,115 +347,6 @@ impl EndpointPanel {
     fn set_controls_sensitive(&self, sensitive: bool) {
         self.scale.set_sensitive(sensitive);
         self.mute_check.set_sensitive(sensitive);
-        self.boost_check.set_sensitive(sensitive);
-    }
-
-    /// Wire all widget signals to backend commands.
-    fn connect_signals(&self) {
-        // Row selection = choose endpoint + make it the session default.
-        let endpoints = Rc::clone(&self.endpoints);
-        let ids = Rc::clone(&self.row_ids);
-        let selected_id = Rc::clone(&self.selected_id);
-        let backend = Rc::clone(&self.backend);
-        let updating = Rc::clone(&self.updating);
-        let direction = self.direction;
-        let scale = self.scale.clone();
-        let percent = self.percent_label.clone();
-        let mute = self.mute_check.clone();
-        let boost = self.boost_check.clone();
-        let on_select = Rc::clone(&self.on_select);
-        let on_raw_select = Rc::clone(&self.on_raw_select);
-        self.device_list.connect_row_selected(move |_list, row| {
-            if updating.get() {
-                return;
-            }
-            let Some(row) = row else { return };
-            let idx = row.index();
-            if idx < 0 {
-                return;
-            }
-            let Some(&id) = ids.borrow().get(idx as usize) else {
-                return;
-            };
-            selected_id.set(Some(id));
-            if let Some(cb) = on_select.borrow().as_ref() {
-                cb(id);
-            }
-            let map = endpoints.borrow();
-            if let Some(ep) = map.get(&id) {
-                // Split-state guard: while a chain is loaded, a real
-                // device must never be selected directly. Output: apps
-                // would route around the fx chain while its output
-                // link still feeds the sink — summed signal clips.
-                // Input: apps bypass the mic chain while its stages
-                // keep running — the filter then "does nothing" for
-                // no visible reason. Picking raw hardware = the chain
-                // must go down first.
-                if !ep.name.starts_with("skald.")
-                    && map.values().any(|e| e.name.starts_with("skald."))
-                {
-                    if let Some(cb) = on_raw_select.borrow().as_ref() {
-                        cb();
-                    }
-                }
-                backend.set_default(&ep.name, direction);
-                // Mirror state into controls without echoing commands.
-                updating.set(true);
-                let pct = f64::from(ep.volume) * 100.0;
-                // Same rule as sync_controls: never auto-disable boost.
-                if pct > 100.0 {
-                    boost.set_active(true);
-                }
-                scale.set_value(pct.clamp(0.0, scale.adjustment().upper()));
-                percent.set_label(&format!("{pct:.0} %"));
-                mute.set_active(ep.muted);
-                updating.set(false);
-            }
-        });
-
-        // Slider → flat volume on all channels.
-        let backend = Rc::clone(&self.backend);
-        let selected_id = Rc::clone(&self.selected_id);
-        let updating = Rc::clone(&self.updating);
-        let percent = self.percent_label.clone();
-        self.scale.connect_value_changed(move |scale| {
-            let pct = scale.value();
-            percent.set_label(&format!("{pct:.0} %"));
-            if updating.get() {
-                return;
-            }
-            if let Some(id) = selected_id.get() {
-                backend.set_volume(id, (pct / 100.0) as f32);
-            }
-        });
-
-        // Mute checkbox → Props.mute.
-        // (gtk4::Switch is unusable on some GTK 4.18 builds — it
-        // stack-overflows in layout — so a CheckButton carries mute.)
-        let backend = Rc::clone(&self.backend);
-        let selected_id = Rc::clone(&self.selected_id);
-        let updating = Rc::clone(&self.updating);
-        self.mute_check.connect_toggled(move |check| {
-            if !updating.get() {
-                if let Some(id) = selected_id.get() {
-                    backend.set_mute(id, check.is_active());
-                }
-            }
-        });
-
-        // Boost checkbox widens the slider range; disabling clamps to 100 %.
-        let scale = self.scale.clone();
-        let updating = Rc::clone(&self.updating);
-        self.boost_check.connect_toggled(move |check| {
-            let upper = if check.is_active() {
-                f64::from(MAX_VOLUME) * 100.0
-            } else {
-                100.0
-            };
-            scale.adjustment().set_upper(upper);
-            if !check.is_active() && scale.value() > 100.0 && !updating.get() {
-                scale.set_value(100.0); // emits value_changed → backend
-            }
-        });
+        self.boost.set_sensitive(sensitive);
     }
 }

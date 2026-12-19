@@ -9,16 +9,17 @@
 //!
 //! ```text
 //! real mic → denoise.in ─→ denoise.out ─→ voice.in ─→ voice.out
-//!         → echo.in  ─→ echo.out (= skald.mic.out, Audio/Source)
+//!         → echo.in  ─→ echo.out ─→ mono.in ─→ skald.mic.out
 //!         → apps
 //! ```
 //!
-//! The final playback node always keeps the stable name
-//! `skald.mic.out`, no matter which stages are active — the
-//! session default, the preview loopback and external apps can rely on
-//! it. Intermediate `*.out` nodes are `Audio/Source`s as well (a
-//! capture stream can only attach to a source node); our own UI hides
-//! everything under [`MICFX_NODE_PREFIX`].
+//! The terminal mono mixdown ([`super::mono_out`]) always owns the
+//! stable `skald.mic.out` name, no matter which stages are active —
+//! the effect stages here are stereo-internal plumbing and never
+//! carry the endpoint themselves. Intermediate `*.out` nodes are
+//! `Audio/Source`s as well (a capture stream can only attach to a
+//! source node); our own UI hides everything under
+//! [`MICFX_NODE_PREFIX`].
 //!
 //! LADSPA plugins are optional capabilities: each stage/preset knows
 //! which `.so` it needs and [`ladspa_path`] resolves the real file,
@@ -145,26 +146,18 @@ pub fn effect_control(effect: MicEffect, preset: VoicePreset) -> Option<(&'stati
 ///
 /// `upstream` is the node name the capture stream attaches to: the real
 /// microphone for the first stage, the previous stage's `*.out` source
-/// afterwards. `is_last` decides whether the playback node gets the
-/// stable [`MIC_OUT_NODE`] name.
+/// afterwards. Effect stages are always stereo-internal plumbing —
+/// the stable [`MIC_OUT_NODE`] endpoint belongs to the terminal mono
+/// mixdown ([`super::mono_out`]), never to an effect.
 pub fn module_args(
     effect: MicEffect,
     upstream: &str,
-    is_last: bool,
     preset: VoicePreset,
     pitch: Option<LadspaPlugin>,
 ) -> String {
     let key = effect.key();
-    let out_name = if is_last {
-        MIC_OUT_NODE.to_string()
-    } else {
-        format!("{MICFX_NODE_PREFIX}{key}.out")
-    };
-    let out_desc = if is_last {
-        "Skald Mikrofon".to_string()
-    } else {
-        format!("Skald Mikrofon ({})", effect.label())
-    };
+    let out_name = format!("{MICFX_NODE_PREFIX}{key}.out");
+    let out_desc = format!("Skald Mikrofon ({})", effect.label());
     let graph = graph_config(effect, preset, pitch);
 
     format!(
@@ -223,9 +216,6 @@ fn graph_config(effect: MicEffect, preset: VoicePreset, pitch: Option<LadspaPlug
         // Same wet/dry topology as the output echo — `fx_mix` stays the
         // first node so `Gain 2` is the live-controllable intensity.
         MicEffect::Echo => fxchain::echo_graph(),
-        // Bare copy node — the virtual mic exists and routes audio but
-        // applies zero processing while every effect stage is off.
-        MicEffect::Pass => graph_of("{ type = builtin name = fx label = copy }"),
     }
 }
 
@@ -299,7 +289,6 @@ mod tests {
         let args = module_args(
             MicEffect::Echo,
             "alsa_input.usb-mic",
-            false,
             VoicePreset::Off,
             None,
         );
@@ -310,14 +299,19 @@ mod tests {
     }
 
     #[test]
-    fn last_stage_gets_stable_virtual_mic_name() {
-        let args = module_args(MicEffect::Echo, "upstream", true, VoicePreset::Off, None);
-        assert!(args.contains("node.name = \"skald.mic.out\""));
+    fn effect_stages_never_own_the_virtual_mic_name() {
+        // skald.mic.out belongs to the terminal mono mixdown — an
+        // effect stage carrying it would break the moment the chain
+        // membership changes.
+        for effect in [MicEffect::Denoise, MicEffect::Voice, MicEffect::Echo] {
+            let args = module_args(effect, "upstream", VoicePreset::Off, None);
+            assert!(!args.contains("node.name = \"skald.mic.out\""));
+        }
     }
 
     #[test]
     fn off_preset_builds_passthrough_graph() {
-        let args = module_args(MicEffect::Voice, "mic", true, VoicePreset::Off, None);
+        let args = module_args(MicEffect::Voice, "mic", VoicePreset::Off, None);
         assert!(args.contains("label = copy"));
         assert!(!args.contains("type = ladspa"));
     }
@@ -326,7 +320,7 @@ mod tests {
     fn pitch_preset_without_plugin_falls_back_to_passthrough() {
         // `pitch = None` models "neither rubberband nor pitchScale
         // installed" — the graph must stay loadable.
-        let args = module_args(MicEffect::Voice, "mic", true, VoicePreset::Mickey, None);
+        let args = module_args(MicEffect::Voice, "mic", VoicePreset::Mickey, None);
         assert!(args.contains("label = copy"));
     }
 

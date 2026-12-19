@@ -26,6 +26,7 @@ pub mod fxchain;
 pub mod ir;
 pub mod meter;
 pub mod micfx;
+pub mod mono_out;
 pub mod props;
 pub mod tracker;
 pub mod tracker_fx;

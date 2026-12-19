@@ -74,6 +74,10 @@ pub struct Tracker {
     pub(super) fx_values: HashMap<FxEffect, f32>,
     /// Loaded microphone effect modules (raw pointers).
     pub(super) mic_modules: HashMap<MicEffect, *mut pw_sys::pw_impl_module>,
+    /// The terminal mono mixdown module — always the last element of
+    /// the mic chain, owns `skald.mic.out` in every configuration
+    /// (including the effect-free one, where it is the only module).
+    pub(super) mono_module: Option<*mut pw_sys::pw_impl_module>,
     /// Registry ids of mic-chain capture nodes (`skald.micfx.*.in`).
     pub(super) mic_capture_ids: HashMap<MicEffect, u32>,
     /// Queued mic-effect control values (same bind race as `fx_values`).
@@ -139,6 +143,7 @@ impl Tracker {
             fx_pending: false,
             fx_values: HashMap::new(),
             mic_modules: HashMap::new(),
+            mono_module: None,
             mic_capture_ids: HashMap::new(),
             mic_values: HashMap::new(),
             prev_default_source: None,

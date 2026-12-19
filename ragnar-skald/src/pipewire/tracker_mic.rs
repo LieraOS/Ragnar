@@ -75,9 +75,11 @@ impl Tracker {
     /// Denoise is gated only by its own toggle + plugin availability;
     /// voice and echo belong to the effects master switch. An
     /// unavailable plugin produces a passthrough module rather than a
-    /// broken chain.
+    /// broken chain. An empty list is valid — the terminal mono
+    /// mixdown runs in every configuration and keeps the virtual mic
+    /// alive on its own.
     fn mic_stages(&self) -> Vec<MicEffect> {
-        let stages: Vec<MicEffect> = micfx::CHAIN_ORDER
+        micfx::CHAIN_ORDER
             .iter()
             .copied()
             .filter(|e| match e {
@@ -86,16 +88,8 @@ impl Tracker {
                     self.mic_enabled && self.mic_preset != super::types::VoicePreset::Off
                 }
                 MicEffect::Echo => self.mic_enabled,
-                MicEffect::Pass => false,
             })
-            .collect();
-        // No stage wanted → transparent passthrough keeps the virtual
-        // mic alive so the software-gain default never disappears.
-        if stages.is_empty() {
-            vec![MicEffect::Pass]
-        } else {
-            stages
-        }
+            .collect()
     }
 
     /// The real microphone to feed the chain from: the configured
@@ -132,11 +126,6 @@ impl Tracker {
             return;
         };
         let stages = self.mic_stages();
-        if stages.is_empty() {
-            warn!("Mic effects enabled but no stage is usable");
-            let _ = self.event_tx.send(BackendEvent::MicFxStateChanged(false));
-            return;
-        }
         let pitch = micfx::pitch_plugin();
         if self.mic_preset.required_plugin().is_some()
             && pitch.is_none()
@@ -149,27 +138,37 @@ impl Tracker {
         // `disable_mic_fx` can restore it.
         self.prev_default_source = Some(upstream.clone());
 
-        for (i, stage) in stages.iter().enumerate() {
-            let is_last = i + 1 == stages.len();
-            let args = micfx::module_args(*stage, &upstream, is_last, self.mic_preset, pitch);
+        for stage in &stages {
+            let args = micfx::module_args(*stage, &upstream, self.mic_preset, pitch);
             match fxchain::load_module_raw(&self.context, "libpipewire-module-filter-chain", &args)
             {
                 Some(ptr) => {
                     self.mic_modules.insert(*stage, ptr);
-                    upstream = if is_last {
-                        micfx::MIC_OUT_NODE.to_string()
-                    } else {
-                        format!("{}{}.out", micfx::MICFX_NODE_PREFIX, stage.key())
-                    };
+                    upstream = format!("{}{}.out", micfx::MICFX_NODE_PREFIX, stage.key());
                 }
                 None => warn!("Mic effect {stage:?} failed to load"),
             }
         }
-        if self.mic_modules.is_empty() {
-            warn!("No mic effect modules loaded — mic effects stay disabled");
-            self.prev_default_source = None;
-            let _ = self.event_tx.send(BackendEvent::MicFxStateChanged(false));
-            return;
+        // The terminal mono mixdown is the only mandatory module: it
+        // owns `skald.mic.out` in every configuration — with zero
+        // active effects it is the entire chain. Without it the effect
+        // outputs dead-end into nothing, so a load failure tears the
+        // chain back down instead of leaving dangling plumbing.
+        let args = super::mono_out::mono_module_args(&upstream);
+        match fxchain::load_module_raw(&self.context, "libpipewire-module-filter-chain", &args) {
+            Some(ptr) => self.mono_module = Some(ptr),
+            None => {
+                warn!("Mono mixdown failed to load — mic chain stays disabled");
+                for (effect, ptr) in self.mic_modules.drain() {
+                    // SAFETY: every pointer came from `load_module_raw`
+                    // on this same context and is destroyed once here.
+                    unsafe { fxchain::destroy_module(ptr) };
+                    debug!("Unloaded mic effect module {effect:?}");
+                }
+                self.prev_default_source = None;
+                let _ = self.event_tx.send(BackendEvent::MicFxStateChanged(false));
+                return;
+            }
         }
 
         self.set_default(micfx::MIC_OUT_NODE, Direction::Input);
@@ -209,10 +208,17 @@ impl Tracker {
             self.set_volume(id, vol);
         }
         // Only when WE destroyed modules do our capture ids die — in
-        // the GUI process `mic_modules` is empty (the daemon owns the
-        // chain) and `mic_capture_ids` must keep pointing at the
-        // daemon's live nodes.
-        let owned = !self.mic_modules.is_empty();
+        // the GUI process the chain fields are empty (the daemon owns
+        // the chain) and `mic_capture_ids` must keep pointing at the
+        // daemon's live nodes. The mono terminal is part of every
+        // chain, so it is the exact ownership witness.
+        let owned = self.mono_module.is_some() || !self.mic_modules.is_empty();
+        if let Some(ptr) = self.mono_module.take() {
+            // SAFETY: pointer came from `fxchain::load_module_raw` on
+            // this same context and is destroyed exactly once here.
+            unsafe { fxchain::destroy_module(ptr) };
+            debug!("Unloaded mono mixdown module");
+        }
         for (effect, ptr) in self.mic_modules.drain() {
             // SAFETY: every pointer came from `fxchain::load_module_raw`
             // on this same context and is destroyed exactly once here.

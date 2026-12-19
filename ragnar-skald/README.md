@@ -30,6 +30,9 @@ Designed to integrate with a custom taskbar - right-click on speaker icon → Pr
   - Checkbox to enable volume boost
   - When enabled: range extends to 150%
   - Must be real audio boost (not fake UI)
+  - Persisted user preference (`audio_config.boost_enabled`): only the
+    checkbox itself ever changes it — never volume events or widget
+    rebuilds — and the taskbar's scroll cap reads the same key
 
 ### Audio Effects (Output)
 - **Reverb (Hall)**: 0 to Level 10
@@ -54,6 +57,13 @@ Designed to integrate with a custom taskbar - right-click on speaker icon → Pr
   - Noise suppression via rnnoise (`librnnoise_ladspa`, VAD threshold) —
     falls back to the `swh gate` noise gate when rnnoise is missing
   - Light mic echo (built-in `delay` + `mixer`, capped wet gain)
+  - **Terminal mono mixdown** — the chain always ends in a stereo→mono
+    stage ((L+R)/2, builtin `mixer`), so `skald.mic.out` is a one-channel
+    source: voice is mono by definition, and single-sided capsules
+    (mono mic in a stereo jack drives only one channel) can no longer
+    reach listeners as one-ear audio. Effect stages are stereo-internal
+    plumbing; the mono stage owns the virtual mic in every
+    configuration, including the effect-free one
 - **Live level meter** — a capture stream reports the mic peak ~20×/s
   so the user sees the microphone is actually alive
 - **"Anhören" preview** — `libpipewire-module-loopback` routes the

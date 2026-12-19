@@ -47,6 +47,12 @@ Written in Rust; rendered through `wlr-layer-shell` via gtk4-layer-shell.
 - Hardware-sensor applets (CPU/GPU/RAM/motherboard temps) read
   sysfs hwmon directly — nvidia-smi fallback for proprietary GPUs;
   custom `cmd:` applets run user shell commands and show stdout
+- Volume applet: the wheel over the speaker icon steps the session
+  default output by ±5 % per notch — the upward cap follows the
+  boost preference held in Skald (`audio_config.boost_enabled` in
+  settings.json), never the current level, so overdrive survives
+  scrolling below 100 %; left-click → per-application faders,
+  right-click → open Skald / toggle the effects chain
 - Menus are single fullscreen layer-shell overlay surfaces —
   outside click or ESC dismisses, no input grabs, positioned above
   the clicked applet

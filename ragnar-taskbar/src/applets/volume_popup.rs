@@ -26,8 +26,8 @@ struct AppRow {
 /// Collect playback streams from `pw-dump`, grouped per application.
 /// Runs through gio::Subprocess like the status polling — a stalled
 /// PipeWire must never block the panel's main loop.
-fn fetch_streams() -> impl std::future::Future<Output = Vec<AppRow>> {
-    async {
+async fn fetch_streams() -> Vec<AppRow> {
+    {
         let text = match gio::Subprocess::newv(
             &[std::ffi::OsStr::new("pw-dump")],
             gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE,
@@ -270,6 +270,34 @@ pub fn menu_popover(anchor: &impl IsA<gtk4::Widget>) -> gtk4::Popover {
     pop
 }
 
+/// Read `audio_config.boost_enabled` from Skald's settings file —
+/// the user-held permission for output overdrive up to 150 %. Only
+/// the mixer's boost checkbox writes it; every consumer reads it.
+fn boost_enabled() -> bool {
+    dirs_config()
+        .and_then(|p| std::fs::read_to_string(p.join("ragnar-skald/settings.json")).ok())
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| {
+            v.pointer("/audio_config/boost_enabled")
+                .map(|b| b == &Value::Bool(true))
+        })
+        .unwrap_or(false)
+}
+
+/// Decide the level after one scroll notch — pure decision logic,
+/// unit-tested below.
+///
+/// The upward cap follows the boost *preference*, never the current
+/// level: deriving it from the level silently killed overdrive the
+/// moment the user scrolled below 100 %, although nobody had asked
+/// for that (the original bug). The cap also never sits below the
+/// level already in effect — an upward notch must not collapse an
+/// externally boosted volume either.
+fn next_scroll_level(level: f64, dy: f64, boost: bool) -> f64 {
+    let pref_cap: f64 = if boost { 1.5 } else { 1.0 };
+    (level - dy * 0.05).clamp(0.0, pref_cap.max(level))
+}
+
 /// Scroll step on the session default output: ±5 % per notch.
 ///
 /// The step accumulates on the value we last *wrote*, not on the
@@ -278,16 +306,56 @@ pub fn menu_popover(anchor: &impl IsA<gtk4::Widget>) -> gtk4::Popover {
 /// seconds. After the write we update `prev` so both the next scroll
 /// and the next poll continue from the real level.
 ///
-/// Cap: 100 % normally, 150 % once the level is already boosted —
-/// same semantics as the mixer's boost checkbox.
+/// Cap: 100 % normally, 150 % while the user holds the boost
+/// preference in the mixer — same semantics as its checkbox because
+/// both read the same persisted key.
 pub fn scroll_step(prev: &Rc<RefCell<Option<(f64, bool)>>>, dy: f64) {
     let (level, muted) = prev.borrow().unwrap_or((1.0, false));
-    let max = if level > 1.0 { 1.5 } else { 1.0 };
-    let next = (level - dy * 0.05).clamp(0.0, max);
+    let next = next_scroll_level(level, dy, boost_enabled());
     wpctl(&[
         "set-volume",
         "@DEFAULT_AUDIO_SINK@",
         &format!("{:.2}", next),
     ]);
     *prev.borrow_mut() = Some((next, muted));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_scroll_level;
+
+    /// The reported bug: boost enabled, the level scrolled below
+    /// 100 % — scrolling back up must still cross 100 %, because the
+    /// preference outlives any level it permitted.
+    #[test]
+    fn boost_permission_survives_dropping_below_unity() {
+        assert_eq!(next_scroll_level(0.95, -1.0, true), 1.0);
+        // From exactly 100 % the next notch enters overdrive — before
+        // the fix the level-derived cap pinned this at 1.0.
+        assert_eq!(next_scroll_level(1.0, -1.0, true), 1.05);
+    }
+
+    /// Without the preference scrolling stops at 100 % — the cap is
+    /// enforced, just derived from the right source.
+    #[test]
+    fn no_boost_caps_at_unity() {
+        assert_eq!(next_scroll_level(0.95, -1.0, false), 1.0);
+        assert_eq!(next_scroll_level(1.0, -1.0, false), 1.0);
+    }
+
+    /// An externally boosted level must not collapse when the user
+    /// scrolls up without holding the preference — but it may not
+    /// grow further either; scrolling down works normally.
+    #[test]
+    fn external_overdrive_is_never_destroyed() {
+        assert_eq!(next_scroll_level(1.3, -1.0, false), 1.3);
+        assert!((next_scroll_level(1.3, 1.0, false) - 1.25).abs() < 1e-9);
+    }
+
+    /// The boost ceiling itself is 150 %, the floor is silence.
+    #[test]
+    fn ceiling_and_floor_hold() {
+        assert_eq!(next_scroll_level(1.48, -1.0, true), 1.5);
+        assert_eq!(next_scroll_level(0.02, 1.0, false), 0.0);
+    }
 }

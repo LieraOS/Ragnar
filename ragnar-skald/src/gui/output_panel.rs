@@ -37,7 +37,12 @@ impl OutputPanel {
             .orientation(Orientation::Vertical)
             .spacing(6)
             .build();
-        let inner = EndpointPanel::new(Direction::Output, Rc::clone(&backend));
+        let inner = EndpointPanel::new(
+            Direction::Output,
+            Rc::clone(&backend),
+            Rc::clone(&settings),
+            Rc::clone(&persist),
+        );
         let streams = Rc::new(StreamCards::new(Rc::clone(&backend)));
         let effects = Rc::new(EffectsWidget::new(backend, settings, persist));
         // Picking a real output device while the chain is loaded must

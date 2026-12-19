@@ -174,11 +174,6 @@ pub enum MicEffect {
     /// `delay` + dry/wet `mixer` — light mic echo, same graph as the
     /// output chain's [`FxEffect::Echo`].
     Echo,
-    /// Transparent passthrough — keeps the virtual mic alive while no
-    /// effect stage is active. `skald.mic.out` must exist
-    /// permanently so every app lands on a stable software-gain
-    /// source instead of driving the hardware ADC directly.
-    Pass,
 }
 
 impl MicEffect {
@@ -188,7 +183,6 @@ impl MicEffect {
             MicEffect::Denoise => "denoise",
             MicEffect::Voice => "voice",
             MicEffect::Echo => "echo",
-            MicEffect::Pass => "pass",
         }
     }
 
@@ -198,7 +192,6 @@ impl MicEffect {
             "denoise" => Some(Self::Denoise),
             "voice" => Some(Self::Voice),
             "echo" => Some(Self::Echo),
-            "pass" => Some(Self::Pass),
             _ => None,
         }
     }
@@ -209,7 +202,6 @@ impl MicEffect {
             MicEffect::Denoise => "Noise Suppression",
             MicEffect::Voice => "Voice",
             MicEffect::Echo => "Mic Echo",
-            MicEffect::Pass => "Microphone",
         }
     }
 
@@ -220,7 +212,7 @@ impl MicEffect {
     /// params (voice) — [`micfx::effect_control`] resolves those.
     pub fn control(self) -> Option<(&'static str, f32, f32)> {
         match self {
-            MicEffect::Denoise | MicEffect::Voice | MicEffect::Pass => None,
+            MicEffect::Denoise | MicEffect::Voice => None,
             // Mic echo wet gain, slider 0..10 → 0..0.5 (deliberately
             // capped lower than the output echo — mic monitoring must
             // stay subtle).

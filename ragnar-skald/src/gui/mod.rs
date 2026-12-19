@@ -2,6 +2,7 @@
 //! GUI module (GTK4 frontend).
 
 pub mod application;
+pub mod boost_control;
 pub mod daemon_spawn;
 pub mod debounced_save;
 pub mod effects_widget;
