@@ -18,7 +18,15 @@ pub enum Align {
 
 /// Item ids allowed inside a bar layout — applet builders plus the
 /// expanding "spacer" that separates groups visually.
-pub const KNOWN_APPLETS: &[&str] = &["menu", "tasklist", "workspace", "tray", "status", "clock"];
+pub const KNOWN_APPLETS: &[&str] = &[
+    "menu",
+    "tasklist",
+    "workspace",
+    "tray",
+    "status",
+    "notify",
+    "clock",
+];
 
 /// Classic arrangement: menu left, tasks centre, tray+clock right.
 pub const LAYOUT_DEFAULT: &[&str] = &[
@@ -148,18 +156,7 @@ pub fn load() -> Vec<BarConfig> {
                 .map(|raw| {
                     let v: Vec<String> = raw
                         .split(';')
-                        .filter(|e| {
-                            // Keep every entry the bar can render —
-                            // spacers, known applets, sensor-* and
-                            // user-defined cmd: entries. Anything else
-                            // silently dropped the bar's content on
-                            // load.
-                            *e == "spacer"
-                                || e.starts_with("spacer:")
-                                || e.starts_with("sensor-")
-                                || e.starts_with("cmd:")
-                                || KNOWN_APPLETS.contains(e)
-                        })
+                        .filter(|e| layout_entry_valid(e))
                         .map(str::to_string)
                         .collect();
                     v
@@ -253,4 +250,65 @@ pub fn save(index: usize, cfg: &BarConfig) {
     let dir = path().parent().unwrap().to_path_buf();
     let _ = std::fs::create_dir_all(&dir);
     let _ = kf.save_to_file(path());
+}
+
+/// Whether a layout entry names something the bar can render —
+/// spacers, known applets, sensor-* kinds and user-defined cmd:
+/// entries. Unknown ids are dropped on load so stale entries from
+/// older versions cannot resurrect a dead bar, but every id the
+/// bar actually builds MUST pass here — a gap means a user-enabled
+/// applet silently vanishes on the next reload (the notify bug).
+pub fn layout_entry_valid(id: &str) -> bool {
+    id == "spacer"
+        || id.starts_with("spacer:")
+        || id.starts_with("sensor-")
+        || id.starts_with("cmd:")
+        || KNOWN_APPLETS.contains(&id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The exact regression: notify is a real applet with a builder
+    /// and a settings checkbox — it must survive the load filter.
+    #[test]
+    fn notify_passes_the_filter() {
+        assert!(layout_entry_valid("notify"));
+    }
+
+    /// The roundtrip invariant behind the bug: every entry of the
+    /// default layout must pass the filter, otherwise the default
+    /// itself decays the moment it round-trips through the file.
+    #[test]
+    fn default_layout_survives_roundtrip() {
+        for id in LAYOUT_DEFAULT {
+            assert!(layout_entry_valid(id), "default entry {id} filtered out");
+        }
+    }
+
+    /// Every known applet passes; the dynamic families too.
+    #[test]
+    fn known_and_dynamic_entries_pass() {
+        for id in KNOWN_APPLETS {
+            assert!(layout_entry_valid(id));
+        }
+        for id in [
+            "spacer",
+            "spacer:20",
+            "sensor-cpu",
+            "sensor-mb",
+            "cmd:xfce4-appfinder",
+        ] {
+            assert!(layout_entry_valid(id), "{id}");
+        }
+    }
+
+    /// Stale or bogus ids stay out — the filter keeps its purpose.
+    #[test]
+    fn junk_is_dropped() {
+        for id in ["", "notify-old", "sensor", "cmdx:foo", "random-applet"] {
+            assert!(!layout_entry_valid(id), "{id}");
+        }
+    }
 }
