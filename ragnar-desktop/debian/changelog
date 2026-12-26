@@ -9,6 +9,43 @@ ragnar-desktop (1.0-57) forky; urgency=medium
   * ragnar-taskbar: three pre-existing clippy warnings cleaned up
     (manual async fn in the volume popover, useless conversion in
     the clock, needless borrow in the clock settings).
+  * ragnar-view: right-clicking mid-drag no longer strands a zombie
+    rubber-band rectangle on the desktop. The drag's release event
+    can be swallowed when mouse buttons are combined (they share one
+    event sequence), and begin_rubber leaked the previous band
+    widget instead of removing it — the orphaned rectangle then
+    shadowed the icons beneath. The band is now strictly coupled to
+    its state (every exit path removes the widget, begin removes a
+    stale band first), any press arriving mid-drag finalizes the
+    selection where the pointer stands, and the band itself is
+    hit-test-transparent so it can never eat clicks again.
+  * ragnar-taskbar: the notifications applet survived no config
+    reload — "notify" was missing from the applet whitelist the
+    layout loader filters by, so a user-enabled bell was silently
+    dropped on the next read although the write to bars.ini had
+    worked. The predicate is extracted and pinned by regression
+    tests (roundtrip stability of the default layout included).
+  * ragnar-screenlock: locking semantics made coherent end-to-end.
+    lock-enabled is now the master switch for every locking path —
+    when off there is no idle lock and no lock-on-suspend either
+    (before-sleep previously locked even with locking disabled).
+    Idle locking hangs on the blank anchor as the privacy panel
+    describes: it fires lock-delay seconds after the screen powers
+    off, so with blanking disabled there is no automatic locking —
+    previously the machine locked lock-delay seconds into idle with
+    the screen visibly on, and a blank-never plus zero lock-delay
+    combination could emit a pathological timeout 0. The full matrix
+    is pinned by new unit tests for the swayidle command generation.
+  * ragnar-screenlock: live sessions can no longer lock at all. The
+    live user is created without a password, so any lock screen on
+    the live image was a permanent lockout mid-install — users had
+    to keep the mouse moving through the whole installation. When
+    /proc/cmdline carries the boot=live token, swayidle is never
+    started (no idle lock, no blanking, no timed suspend — the
+    installer session stays awake) and the Lock() D-Bus method is a
+    no-op, so neither Super+L nor the power-dialog tile can lock the
+    user out either. Token parsing pinned by unit tests; installed
+    systems unaffected.
 
  -- Jörg Schröder <projekt@lieraos.local>  Sat, 19 Dec 2026 18:03:44 +0100
 
