@@ -18,7 +18,11 @@ pub fn timeout_label(secs: i64) -> String {
     use gettextrs::gettext;
     if secs % 3600 == 0 {
         let h = secs / 3600;
-        let unit = if h == 1 { gettext("hour") } else { gettext("hours") };
+        let unit = if h == 1 {
+            gettext("hour")
+        } else {
+            gettext("hours")
+        };
         format!("{} {}", h, unit)
     } else if secs % 60 == 0 {
         format!("{} {}", secs / 60, gettext("minutes"))

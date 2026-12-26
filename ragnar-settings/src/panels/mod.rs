@@ -30,15 +30,15 @@ pub mod power;
 pub mod printers;
 pub mod privacy;
 pub mod rcxml;
+pub mod services;
 pub mod shortcuts;
 pub mod sounds;
-pub mod services;
 pub mod storage;
 pub mod timeout_opts;
 pub mod updates;
 pub mod users;
-pub mod workspaces;
 pub mod windowrules;
+pub mod workspaces;
 
 use gtk4::Widget;
 

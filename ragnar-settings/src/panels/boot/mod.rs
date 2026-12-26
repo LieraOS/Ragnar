@@ -64,9 +64,7 @@ fn installed_kernels() -> Vec<String> {
 /// full truth, no cached copies of boot internals lying around.
 fn boot_entries() -> Vec<BootEntry> {
     let script = "grep -n '^menuentry' /boot/grub/grub.cfg";
-    let out = Command::new("pkexec")
-        .args(["sh", "-c", script])
-        .output();
+    let out = Command::new("pkexec").args(["sh", "-c", script]).output();
     let Ok(out) = out else {
         return Vec::new();
     };
@@ -84,7 +82,7 @@ fn parse_entries(grep_out: &str) -> Vec<BootEntry> {
     grep_out
         .lines()
         .filter_map(|line| {
-            let body = line.splitn(2, ':').nth(1).unwrap_or("");
+            let body = line.split_once(':').map(|x| x.1).unwrap_or("");
             extract_title(body)
         })
         .map(|title| BootEntry { title })
@@ -93,7 +91,11 @@ fn parse_entries(grep_out: &str) -> Vec<BootEntry> {
 
 /// Title text between the first pair of single or double quotes.
 fn extract_title(menuentry_line: &str) -> Option<String> {
-    let q = if menuentry_line.contains('\'') { '\'' } else { '"' };
+    let q = if menuentry_line.contains('\'') {
+        '\''
+    } else {
+        '"'
+    };
     let mut parts = menuentry_line.splitn(3, q);
     parts.next()?;
     parts.next().map(str::to_string)

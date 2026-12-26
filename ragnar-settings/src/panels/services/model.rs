@@ -32,7 +32,10 @@ pub struct Unit {
 /// templated units have no [Install] wiring of their own; masked
 /// units are hard-blocked.
 pub fn toggleable(u: &Unit) -> bool {
-    matches!(u.enablement.as_str(), "enabled" | "disabled" | "indirect" | "generated")
+    matches!(
+        u.enablement.as_str(),
+        "enabled" | "disabled" | "indirect" | "generated"
+    )
 }
 
 fn scope_args(user: bool) -> Vec<&'static str> {
@@ -50,7 +53,13 @@ fn active_map(user: bool) -> std::collections::HashMap<String, (bool, String, St
     for a in scope_args(user) {
         c.arg(a);
     }
-    c.args(["list-units", "--type=service", "--all", "--no-pager", "--no-legend"]);
+    c.args([
+        "list-units",
+        "--type=service",
+        "--all",
+        "--no-pager",
+        "--no-legend",
+    ]);
     if let Ok(out) = c.output() {
         for line in String::from_utf8_lossy(&out.stdout).lines() {
             let cols: Vec<&str> = line.split_whitespace().collect();
@@ -79,7 +88,12 @@ pub fn units(user: bool) -> Vec<Unit> {
     for a in scope_args(user) {
         c.arg(a);
     }
-    c.args(["list-unit-files", "--type=service", "--no-pager", "--no-legend"]);
+    c.args([
+        "list-unit-files",
+        "--type=service",
+        "--no-pager",
+        "--no-legend",
+    ]);
     if let Ok(outp) = c.output() {
         for line in String::from_utf8_lossy(&outp.stdout).lines() {
             let cols: Vec<&str> = line.split_whitespace().collect();
@@ -91,10 +105,11 @@ pub fn units(user: bool) -> Vec<Unit> {
                 continue; // templates are not instances — nothing to toggle
             }
             let enablement = cols[1].to_string();
-            let (act, sub, desc) = active
-                .get(&name)
-                .cloned()
-                .unwrap_or((false, "inactive".into(), String::new()));
+            let (act, sub, desc) =
+                active
+                    .get(&name)
+                    .cloned()
+                    .unwrap_or((false, "inactive".into(), String::new()));
             out.push(Unit {
                 description: desc,
                 name,
@@ -105,6 +120,6 @@ pub fn units(user: bool) -> Vec<Unit> {
             });
         }
     }
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.sort_by_key(|a| a.name.to_lowercase());
     out
 }

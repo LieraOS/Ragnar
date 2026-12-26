@@ -166,8 +166,6 @@ fn locale_row(
     row_widget(title, sub, dd.upcast())
 }
 
-
-
 /// System keyboard configuration (layout, model, variant) read from
 /// /etc/default/keyboard — the file console-setup generates the
 /// text-console keymap from at boot. This is the real state; localed's

@@ -11,8 +11,12 @@
 
 use std::cell::RefCell;
 
+/// The registered panel-navigation closure — boxed because the
+/// slot must stay type-erased for any closure shape the window picks.
+type NavigateFn = Box<dyn Fn(&str)>;
+
 thread_local! {
-    static NAVIGATE: RefCell<Option<Box<dyn Fn(&str)>>> = const { RefCell::new(None) };
+    static NAVIGATE: RefCell<Option<NavigateFn>> = const { RefCell::new(None) };
 }
 
 /// Register the window's panel-opening closure once at startup.

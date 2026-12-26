@@ -166,11 +166,7 @@ pub(super) static CATALOG: &[Entry] = &[
         category: "system",
         action: Action::Panel("boot"),
         requirement: Requirement::Always,
-        keywords: &[
-            msgid("boot"),
-            msgid("kernel"),
-            msgid("grub"),
-        ],
+        keywords: &[msgid("boot"), msgid("kernel"), msgid("grub")],
     },
     Entry {
         id: "services",

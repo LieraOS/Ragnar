@@ -11,7 +11,6 @@
 use crate::panels::common;
 use gettextrs::gettext;
 use gtk4::prelude::*;
-use gtk4::{Box, Orientation};
 use std::process::Command;
 
 /// The greeter configuration file (root-owned).
@@ -28,7 +27,7 @@ fn read_key(key: &str) -> Option<String> {
             continue;
         }
         if in_section && t.starts_with(&format!("{key}=")) {
-            return Some(t.splitn(2, '=').nth(1)?.trim().to_string());
+            return Some(t.split_once('=')?.1.trim().to_string());
         }
     }
     None
@@ -47,9 +46,7 @@ fn write_key(key: &str, value: &str) {
         value = value.replace('\'', "'\\''"),
         conf = CONF
     );
-    let _ = Command::new("pkexec")
-        .args(["sh", "-c", &script])
-        .status();
+    let _ = Command::new("pkexec").args(["sh", "-c", &script]).status();
 }
 
 /// Build the panel.

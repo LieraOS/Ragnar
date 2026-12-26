@@ -35,8 +35,6 @@ fn write(key: &str, value: &str) {
     let _ = ini::write_key(&ini_path(), "notifications", key, value);
 }
 
-/// Build the notifications panel.
-
 /// Write the `[seasonal] enabled` key in livewall-effects.ini —
 /// the seasonal idea is ONE feature for the user, so the single
 /// switch in this panel steers both Raven's greeting card and the
@@ -93,6 +91,7 @@ fn dirs_config() -> PathBuf {
     p
 }
 
+/// Build the notifications panel.
 pub fn build() -> gtk4::Widget {
     let page = common::page(&gettext("Notifications"));
     let cfg = ini::read(&ini_path());

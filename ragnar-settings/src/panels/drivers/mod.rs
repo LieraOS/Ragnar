@@ -42,10 +42,7 @@ pub fn build() -> gtk4::Widget {
     if let Some(ver) = parse::nvidia_version() {
         let sec = common::section(&gettext("Graphics driver"));
         let card = common::card();
-        card.append(&info_row(
-            &gettext("NVIDIA driver version"),
-            &ver,
-        ));
+        card.append(&info_row(&gettext("NVIDIA driver version"), &ver));
         // Deep tuning lives in the vendor tool — launched, not
         // re-implemented, because driver control panels are
         // driver-specific by nature.

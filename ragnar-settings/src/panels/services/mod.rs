@@ -43,10 +43,8 @@ pub fn build() -> gtk4::Widget {
     let page = common::page(&gettext("System services"));
 
     // -- Scope selector ------------------------------------------------------
-    let scope = gtk4::DropDown::from_strings(&[
-        &gettext("System services"),
-        &gettext("User services"),
-    ]);
+    let scope =
+        gtk4::DropDown::from_strings(&[&gettext("System services"), &gettext("User services")]);
     scope.set_valign(gtk4::Align::Center);
     let card = common::card();
     card.append(&common::row(

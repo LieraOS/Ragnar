@@ -9,7 +9,6 @@
 // switches, because a settings tool must never offer self-destruction.
 
 use super::model::{toggleable, Unit};
-use crate::panels::common;
 use gettextrs::gettext;
 use gtk4::prelude::*;
 use gtk4::{Box, Orientation};

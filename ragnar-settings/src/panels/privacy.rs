@@ -34,10 +34,10 @@ pub fn build() -> gtk4::Widget {
     // -- Master: screen locking on idle ------------------------------------
     let s = gio::Settings::new(SCREENS);
     let sw = gtk4::Switch::new();
-    sw.set_active(s.boolean("idle-activation-enabled"));
+    sw.set_active(s.boolean("lock-enabled"));
     sw.set_valign(gtk4::Align::Center);
     sw.connect_state_set(|_, on| {
-        let _ = gio::Settings::new(SCREENS).set_boolean("idle-activation-enabled", on);
+        let _ = gio::Settings::new(SCREENS).set_boolean("lock-enabled", on);
         gtk4::glib::Propagation::Proceed
     });
     card.append(&row(
@@ -82,9 +82,11 @@ pub fn build() -> gtk4::Widget {
     page.append(&card);
 
     let note = gtk4::Label::new(Some(&gettext(
-        "Suspending also locks the screen (handled by the session \
-         lock service). Location services are not installed on \
-         this system.",
+        "Automatic locking follows screen blanking: with blanking \
+         disabled (Power settings) there is no automatic lock. \
+         Suspending also locks the screen while locking is \
+         enabled. Location services are not installed on this \
+         system.",
     )));
     note.add_css_class("dim-label");
     note.set_xalign(0.0);

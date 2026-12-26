@@ -206,8 +206,8 @@ pub fn osd_style_row(card: &gtk4::ListBox) {
         ("classic", msgid("Classic list")),
         ("thumbnail", msgid("Thumbnail grid")),
     ];
-    let cur = rcxml::get_attr_in("windowSwitcher", "osd", "style")
-        .unwrap_or_else(|| "classic".into());
+    let cur =
+        rcxml::get_attr_in("windowSwitcher", "osd", "style").unwrap_or_else(|| "classic".into());
     let labels: Vec<String> = OPTS.iter().map(|(_, l)| gettext(*l)).collect();
     let dd = gtk4::DropDown::from_strings(&labels.iter().map(String::as_str).collect::<Vec<_>>());
     if let Some(i) = OPTS.iter().position(|(id, _)| *id == cur) {
