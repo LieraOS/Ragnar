@@ -26,6 +26,14 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 /// `connected` — systemd-networkd typically lands it within seconds.
 const IP_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// Total budget for locating the network object before giving up.
+/// The first lookup usually hits objects iwd already knows — the
+/// network was clicked in the UI seconds ago and those objects live
+/// for minutes — so no scan runs at all and the connect is independent
+/// of typing speed. Only misses spend this budget on scan rounds;
+/// two rounds of dual-band scanning fit with margin.
+const RESOLVE_BUDGET: Duration = Duration::from_secs(40);
+
 /// Outcome of a successful connect.
 #[derive(Debug)]
 pub struct ConnectOutcome {
@@ -58,11 +66,10 @@ pub fn connect(iface: &str, net: &WifiNetwork, password: Option<&str>) -> Result
     // bring it up explicitly (soft rfkill already excluded above).
     ensure_powered(&conn, dev_path.as_str())?;
 
-    // Fresh scan so the Network object exists and the BSS data is
-    // current — then resolve the object path for this SSID.
-    super::scan::trigger_scan(&station)?;
-    let net_path = find_network(&conn, &dev_path, &net.ssid)
-        .with_context(|| format!("network '{}' not in scan results", net.ssid))?;
+    // Resolve the network object — iwd's existing knowledge first,
+    // scans only as the fallback. How long the user needed to type
+    // the passphrase must never decide whether the network is found.
+    let net_path = resolve_network(&conn, &dev_path, &station, &net.ssid)?;
     let net_proxy = Proxy::new(&conn, SERVICE, net_path.as_str(), NETWORK_IFACE)
         .context("iwd network proxy")?;
 
@@ -158,23 +165,50 @@ fn regdom_augment(err: anyhow::Error, net: &WifiNetwork) -> anyhow::Error {
     }
 }
 
+/// Resolve the `Network` object path for `ssid`. iwd's existing
+/// knowledge is consulted first — objects live for minutes, so the
+/// network the user clicked is usually still present and no scan has
+/// to run at all. Only a miss triggers scan rounds, repeated until
+/// the budget runs out; a network reported missing after that really
+/// is absent (out of range or switched off), not the victim of one
+/// unlucky scan or a slow typist.
+fn resolve_network(
+    conn: &Connection,
+    dev_path: &OwnedObjectPath,
+    station: &Proxy<'_>,
+    ssid: &str,
+) -> Result<OwnedObjectPath> {
+    let deadline = Instant::now() + RESOLVE_BUDGET;
+    loop {
+        if let Some(path) = find_network(conn, dev_path, ssid) {
+            return Ok(path);
+        }
+        anyhow::ensure!(
+            Instant::now() < deadline,
+            "network '{ssid}' not reachable — not seen despite repeated scans \
+             (out of range or switched off?)"
+        );
+        super::scan::scan_round(station)?;
+    }
+}
+
 /// Locate the `Network` object for `ssid` in the station's ordered
-/// network list (populated by the preceding scan).
+/// network list, or `None` when iwd does not know it right now.
 fn find_network(
     conn: &Connection,
     dev_path: &OwnedObjectPath,
     ssid: &str,
-) -> Result<OwnedObjectPath> {
-    let station = station_proxy(conn, dev_path.as_str())?;
-    let ordered = ordered_networks(&station)?;
+) -> Option<OwnedObjectPath> {
+    let station = station_proxy(conn, dev_path.as_str()).ok()?;
+    let ordered = ordered_networks(&station).ok()?;
     for (path, _signal) in ordered {
         let proxy = Proxy::new(conn, SERVICE, path.as_str(), NETWORK_IFACE);
         let name: Option<String> = proxy.ok().and_then(|p| p.get_property("Name").ok());
         if name.as_deref() == Some(ssid) {
-            return Ok(path);
+            return Some(path);
         }
     }
-    anyhow::bail!("ssid '{ssid}' not found");
+    None
 }
 
 /// Path of the network's `KnownNetwork` object when iwd already holds

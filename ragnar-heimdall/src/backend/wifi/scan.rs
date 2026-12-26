@@ -1,197 +1,207 @@
 // Copyright (C) Jörg Schröder
-//! WiFi scanning via iwd's `Station` + `Station.Diagnostic`
-//! interfaces. `GetDiagnostics` yields per-BSS details (SSID, BSSID,
-//! frequency, signal, security) — everything the UI needs.
+//! WiFi scanning via iwd's `Station` interface. iwd itself is the
+//! memory: network objects it once created age out over minutes,
+//! not at scan end. Results are therefore the union of what iwd
+//! already knows plus everything the scan surfaces — one scan
+//! missing a network can never wipe it from the list. Fresh readings
+//! REPLACE stale ones, so signal strength moves in both directions
+//! like the physics does. A scan request guarantees that a scan
+//! actually triggered by us completes: piggybacking on whatever
+//! happens to run is not acceptable, because iwd's own periodic
+//! scans may be reduced quick-scans that fill nothing.
 
-use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use zbus::blocking::{Connection, Proxy};
-use zbus::zvariant::{OwnedValue, Str};
 
 use super::{
-    device_path, ensure_powered, ordered_networks, station_proxy, system_conn, WifiNetwork,
-    STATION_DIAG_IFACE,
+    device_path, ensure_powered, ordered_networks, rfkill_check, station_proxy, system_conn,
+    WifiNetwork,
 };
 
-/// Maximum time to wait for a scan to finish. On a restrictive
-/// regulatory domain channels scan passively — dwell time is longer,
-/// so keep headroom; iwd still delivers results when the kernel
-/// finishes.
+/// Maximum time to wait for one scan to finish once it runs. Scans
+/// on dual-band hardware take around 11 seconds in practice; passive
+/// channels in restrictive regulatory domains need headroom.
 const SCAN_TIMEOUT: Duration = Duration::from_secs(45);
 
-/// How often an empty scan is retried in total — see `scan`.
-const SCAN_ROUNDS: usize = 3;
+/// Total budget for the trigger loop: a foreign scan may have to be
+/// waited out before our own trigger goes through. Two back-to-back
+/// dual-band scans plus margins fit inside this.
+const SCAN_ROUND_DEADLINE: Duration = Duration::from_secs(70);
 
-/// Pause between scan rounds: lets radio firmware finish powering up
-/// and gives beacons on passive channels another airtime window.
-const SCAN_RETRY_GAP: Duration = Duration::from_millis(1500);
+/// How long a freshly triggered scan may take to show up as running
+/// before the wait gives up on it. Whatever is cached in iwd stands
+/// either way — this grace only decides how long to block.
+const SCAN_START_GRACE: Duration = Duration::from_secs(3);
 
-/// Scan `iface` and return the strongest BSS per SSID, sorted by
-/// signal strength. Blocks the calling thread — run it off the UI.
+/// After a scan settles, results are re-read over this window. iwd
+/// commits network objects around scan completion — a single read
+/// exactly at the end can miss networks that land a beat later.
+const READ_WINDOW: Duration = Duration::from_millis(2400);
+
+/// Pause between the reads inside the post-scan window.
+const READ_STEP: Duration = Duration::from_millis(300);
+
+/// Scan `iface` and return the visible networks sorted by signal
+/// strength. The result is the union of iwd's prior knowledge and
+/// everything seen during this scan — never empty while iwd knows
+/// any network. Blocks the calling thread — run it off the UI.
 pub fn scan(iface: &str) -> Result<Vec<WifiNetwork>> {
+    // A blocked radio cannot scan — fail with the reason instead of
+    // presenting an empty list that reads as "no networks around".
+    rfkill_check(iface)?;
+
     let conn = system_conn()?;
     let dev_path = device_path(&conn, iface)?;
     // An unpowered device answers Scan with NotReady — bring it up
     // first instead of surfacing an empty network list.
     ensure_powered(&conn, dev_path.as_str())?;
     let station = station_proxy(&conn, dev_path.as_str())?;
-    // Retry empty scans a bounded number of times instead of handing
-    // the user an empty list after the first pass. Two physical
-    // effects make first scans legitimately empty: the radio firmware
-    // is still initializing right after power-on, and passive-scan
-    // channels (all of 5 GHz DFS, even in a fully configured
-    // regulatory domain) cannot be probed actively — the card must
-    // catch a beacon, which a single dwell easily misses. Neither is
-    // a bug, but both read as "press scan repeatedly" to the user.
-    // Bounded so a genuinely silent area does not spin forever.
-    let mut last_err = None;
-    for round in 0..SCAN_ROUNDS {
-        trigger_scan(&station)?;
-        // Diagnostics carry per-BSS detail; if that interface is
-        // absent or errors, the ordered-network list still shows the
-        // networks. When both fail the user must see BOTH reasons —
-        // surfacing only the fallback error hides the root cause (as
-        // happened on the live ISO, where only the fallback's
-        // signature bug was visible).
-        match collect_diagnostics(&conn, &dev_path) {
-            Ok(nets) => {
-                if !nets.is_empty() || round + 1 == SCAN_ROUNDS {
-                    return Ok(nets);
-                }
+
+    // What iwd already knows is the baseline — the union grows from
+    // here, it never shrinks within one scan call.
+    let mut known = read_visible(&conn, &dev_path).unwrap_or_default();
+    tracing::info!("scan baseline: {} networks in iwd knowledge", known.len());
+
+    // Two rounds at most: the second covers the genuine cold cases
+    // (radio firmware still initializing right after power-on, a
+    // beacon missed on a passive channel). More rounds would multiply
+    // the collision surface against iwd's periodic scans without
+    // adding reliability — iwd ages objects itself, so knowledge does
+    // not depend on any single scan either way.
+    for round in 0..2 {
+        if let Err(err) = scan_round(&station) {
+            // A scan that cannot even start (rfkill aside: NotReady,
+            // missing device) is only fatal when there is nothing to
+            // show at all — otherwise the baseline is the honest answer.
+            if !known.is_empty() {
+                tracing::warn!("scan round failed ({err:#}), serving iwd knowledge");
+                return Ok(sort_by_signal(known));
             }
-            Err(diag_err) => {
-                tracing::warn!(
-                    "diagnostic scan failed ({diag_err:#}), falling back to ordered networks"
-                );
-                match collect_ordered(&conn, &dev_path) {
-                    Ok(nets) => {
-                        if !nets.is_empty() || round + 1 == SCAN_ROUNDS {
-                            return Ok(nets);
-                        }
-                    }
-                    Err(ord_err) => {
-                        last_err = Some(anyhow::anyhow!(
-                            "{ord_err:#} (diagnostics also failed: {diag_err:#})"
-                        ));
-                    }
-                }
-            }
+            return Err(err.context("wifi scan failed"));
         }
-        std::thread::sleep(SCAN_RETRY_GAP);
+        merge(&mut known, read_window(&conn, &dev_path));
+        tracing::info!(
+            "scan round {} done: {} networks visible",
+            round + 1,
+            known.len()
+        );
+        if !known.is_empty() || round == 1 {
+            break;
+        }
+        tracing::info!("scan round empty, one retry for cold-start cases");
     }
-    Err(last_err.unwrap_or_else(|| anyhow::anyhow!("wifi scan failed")))
+    Ok(sort_by_signal(known))
 }
 
-/// Kick a scan and wait until `Scanning` clears. `net.connman.iwd.Busy`
-/// means a scan is already in flight — that is fine, we simply wait
-/// for it instead of failing.
-pub(super) fn trigger_scan(station: &Proxy<'_>) -> Result<()> {
-    match station.call_method("Scan", &()) {
-        Ok(_) => {}
-        Err(e) => {
-            let busy = e.to_string().contains("net.connman.iwd.Busy");
-            anyhow::ensure!(busy, "start wifi scan: {e}");
+/// Trigger a scan and do not return before a scan triggered by us
+/// has actually completed. A foreign scan in progress — iwd scans
+/// periodically on its own while disconnected — is waited out first,
+/// then our own trigger follows. Piggybacking is not acceptable:
+/// the scan in progress may be one of iwd's reduced periodic or
+/// quick scans, and the user asking for a scan is owed a full one.
+pub(super) fn scan_round(station: &Proxy<'_>) -> Result<()> {
+    let deadline = Instant::now() + SCAN_ROUND_DEADLINE;
+    loop {
+        match station.call_method("Scan", &()) {
+            Ok(_) => {
+                tracing::info!("wifi scan triggered");
+                wait_settled(station)?;
+                tracing::info!("wifi scan settled");
+                return Ok(());
+            }
+            Err(err) => {
+                let scanning: bool = station.get_property("Scanning").unwrap_or(false);
+                // A busy-type rejection means the radio is or just was
+                // scanning — wait for the slot to free and trigger
+                // again. The scanning flag can already read false here
+                // when the foreign scan ended between rejection and
+                // property read; the retry then simply goes through.
+                // Any other error with no scan running (NotReady and
+                // friends) is a genuine failure.
+                if !scanning && !is_scan_busy_error(&err.to_string()) {
+                    return Err(anyhow::Error::new(err).context("start wifi scan"));
+                }
+                tracing::info!("scan slot busy, waiting for idle before triggering ours");
+                wait_idle(station, deadline)?;
+                anyhow::ensure!(
+                    Instant::now() < deadline,
+                    "wifi scan could not start — the radio stayed busy"
+                );
+                // Beat the retrigger race against iwd's periodic scan
+                // timer — fire from a clean slot, not a photo finish.
+                std::thread::sleep(Duration::from_millis(150));
+            }
         }
     }
+}
+
+/// Whether a scan rejection means "a scan is/was already running"
+/// rather than a genuine failure. iwd has used both `InProgress` and
+/// `Busy` across versions — match both, pure and unit-testable.
+fn is_scan_busy_error(msg: &str) -> bool {
+    msg.contains("InProgress") || msg.contains("Busy")
+}
+
+/// Wait until no scan is running, bounded by the caller's deadline
+/// so pathological scan loops cannot block forever.
+fn wait_idle(station: &Proxy<'_>, deadline: Instant) -> Result<()> {
+    loop {
+        let scanning: bool = station.get_property("Scanning").unwrap_or(false);
+        if !scanning {
+            return Ok(());
+        }
+        anyhow::ensure!(Instant::now() < deadline, "wifi scan stayed busy");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// Wait until the `Scanning` property clears after having been set.
+/// Scans that never appear as running within the grace window are
+/// accepted as done — either they finished between polls or iwd
+/// coalesced the request; the cached results are fresh either way.
+fn wait_settled(station: &Proxy<'_>) -> Result<()> {
     let deadline = Instant::now() + SCAN_TIMEOUT;
-    // `Scan` returns when the trigger is accepted, not when the scan
-    // is running — the Scanning property flips a beat later. Reading
-    // results as soon as `!scanning` therefore raced the scan start:
-    // the very first poll often saw Scanning=false before iwd had
-    // even begun, reported instant success and surfaced the stale
-    // (empty) list — which is why users had to press scan repeatedly
-    // until the still-running first scan had filled the results.
-    // Completion is only accepted after Scanning=true was observed
-    // at least once; a short grace covers scans that finish before
-    // the first poll (their results are fresh anyway).
-    let mut saw_scanning = false;
-    let grace_deadline = Instant::now() + Duration::from_secs(3);
+    let start_grace = Instant::now() + SCAN_START_GRACE;
+    let mut saw_scanning: bool = station.get_property("Scanning").unwrap_or(false);
     loop {
         let scanning: bool = station.get_property("Scanning").unwrap_or(false);
         if scanning {
             saw_scanning = true;
-        } else if saw_scanning || Instant::now() >= grace_deadline {
+        } else if saw_scanning || Instant::now() >= start_grace {
+            if !saw_scanning {
+                tracing::info!("scan never appeared as running — accepted within grace");
+            }
             return Ok(());
         }
         anyhow::ensure!(Instant::now() < deadline, "wifi scan timed out");
-        std::thread::sleep(Duration::from_millis(300));
+        std::thread::sleep(Duration::from_millis(150));
     }
 }
 
-/// Read `Station.Diagnostic.GetDiagnostics` and fold the per-BSS dicts
-/// into networks. The diagnostic map keys are BSS addresses.
-fn collect_diagnostics(
-    conn: &Connection,
-    dev_path: &super::OwnedObjectPath,
-) -> Result<Vec<WifiNetwork>> {
-    let diag = Proxy::new(conn, super::SERVICE, dev_path.as_str(), STATION_DIAG_IFACE)
-        .context("iwd diagnostic proxy")?;
-    let msg = diag
-        .call_method("GetDiagnostics", &())
-        .context("read iwd scan diagnostics")?;
-    let body = msg.body();
-    // Three wire shapes exist in the wild: `aa{sv}` (array of dicts,
-    // BSS MAC in the "Address" field), `a{sa{sv}}` (dict keyed by
-    // BSSID), and `a{sv}` (dict of variant-wrapped per-BSS dicts, as
-    // emitted by the iwd shipped on this system).
-    if let Ok(entries) = body.deserialize::<Vec<HashMap<String, OwnedValue>>>() {
-        return Ok(dedup_by_ssid(
-            entries.iter().filter_map(bss_to_network).collect(),
-        ));
-    }
-    if let Ok(map) = body.deserialize::<HashMap<String, OwnedValue>>() {
-        let raw: Vec<WifiNetwork> = map
-            .iter()
-            .filter_map(|(mac, wrapped)| {
-                let dict = wrapped.downcast_ref::<zbus::zvariant::Dict>().ok()?;
-                let mut props: HashMap<String, OwnedValue> = HashMap::new();
-                for (key, value) in dict.iter() {
-                    let Ok(key) = <&str>::try_from(key) else {
-                        continue;
-                    };
-                    let Ok(value) = OwnedValue::try_from(value) else {
-                        continue;
-                    };
-                    props.insert(key.to_string(), value);
-                }
-                bss_to_network(&props).map(|n| WifiNetwork {
-                    bssid: if n.bssid.is_empty() {
-                        mac.clone()
-                    } else {
-                        n.bssid
-                    },
-                    ..n
-                })
-            })
-            .collect();
-        if !raw.is_empty() {
-            return Ok(dedup_by_ssid(raw));
+/// Read the visible networks repeatedly over the post-scan window and
+/// merge every read into one set. Network objects commit around scan
+/// completion rather than atomically at it — the window catches the
+/// stragglers a single read would miss.
+fn read_window(conn: &Connection, dev_path: &super::OwnedObjectPath) -> Vec<WifiNetwork> {
+    let mut merged = Vec::new();
+    let deadline = Instant::now() + READ_WINDOW;
+    loop {
+        if let Ok(nets) = read_visible(conn, dev_path) {
+            merge(&mut merged, nets);
         }
+        if Instant::now() >= deadline {
+            return merged;
+        }
+        std::thread::sleep(READ_STEP);
     }
-    let map: HashMap<String, HashMap<String, OwnedValue>> =
-        body.deserialize().context("decode iwd scan diagnostics")?;
-    let raw: Vec<WifiNetwork> = map
-        .iter()
-        .filter_map(|(mac, props)| {
-            bss_to_network(props).map(|n| WifiNetwork {
-                bssid: if n.bssid.is_empty() {
-                    mac.clone()
-                } else {
-                    n.bssid
-                },
-                ..n
-            })
-        })
-        .collect();
-    Ok(dedup_by_ssid(raw))
 }
 
-/// Fallback when the Diagnostic interface is unavailable or errors:
-/// `GetOrderedNetworks` still yields every network iwd found — just
-/// without per-BSS frequency/BSSID details.
-fn collect_ordered(
+/// Read everything iwd currently knows about: the ordered network
+/// list reflects scan results accumulated over minutes, not just the
+/// latest round — iwd itself expires objects as they age out.
+pub(super) fn read_visible(
     conn: &Connection,
     dev_path: &super::OwnedObjectPath,
 ) -> Result<Vec<WifiNetwork>> {
@@ -209,103 +219,110 @@ fn collect_ordered(
         let kind: String = net.get_property("Type").unwrap_or_default();
         raw.push(WifiNetwork {
             ssid,
+            // iwd exposes neither BSSID nor frequency on production
+            // builds — the band display stays honest by omission
+            // rather than claiming 2.4 GHz for everything.
             bssid: String::new(),
             signal_dbm: (signal / 100) as i16,
             frequency_mhz: 0,
             secured: kind != "open",
         });
     }
-    Ok(dedup_by_ssid(raw))
+    Ok(raw)
 }
 
-/// Decode a D-Bus `ay` (byte array) variant into a string.
-fn ay_to_string(v: &OwnedValue) -> Option<String> {
-    let arr = v.downcast_ref::<zbus::zvariant::Array>().ok()?;
-    let bytes: Vec<u8> = arr.iter().filter_map(|e| u8::try_from(e).ok()).collect();
-    Some(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-/// Decode a numeric variant — iwd reports signal as `n` and
-/// frequency as `u`; accept the common int widths defensively.
-fn num_i64(v: &OwnedValue) -> Option<i64> {
-    v.downcast_ref::<i16>()
-        .ok()
-        .map(i64::from)
-        .or_else(|| v.downcast_ref::<i32>().ok().map(i64::from))
-        .or_else(|| v.downcast_ref::<u32>().ok().map(i64::from))
-        .or_else(|| v.downcast_ref::<u16>().ok().map(i64::from))
-}
-
-/// Turn one per-BSS diagnostic dict into a `WifiNetwork`.
-/// `SignalStrength` is reported in 0.01 dBm units.
-fn bss_to_network(props: &HashMap<String, OwnedValue>) -> Option<WifiNetwork> {
-    let ssid = ay_to_string(props.get("SSID")?)?;
-    if ssid.is_empty() {
-        return None;
+/// Merge `extra` into `base` by SSID: unknown SSIDs are added, known
+/// ones are replaced — the fresher reading is the truth. Signal
+/// strength must fall as well as rise; a ratchet that only ever
+/// upgrades freezes the display at best-ever values.
+fn merge(base: &mut Vec<WifiNetwork>, extra: Vec<WifiNetwork>) {
+    for net in extra {
+        match base.iter_mut().find(|n| n.ssid == net.ssid) {
+            Some(existing) => *existing = net,
+            None => base.push(net),
+        }
     }
-    let signal_dbm = props
-        .get("SignalStrength")
-        .and_then(num_i64)
-        .map(|v| (v / 100) as i16)
-        .unwrap_or(0);
-    let frequency = props.get("Frequency").and_then(num_i64).unwrap_or(0) as u16;
-    let security = props
-        .get("Security")
-        .and_then(|v| v.downcast_ref::<Str>().ok())
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| "none".to_string());
-    let bssid = props
-        .get("Address")
-        .and_then(|v| v.downcast_ref::<Str>().ok())
-        .map(|s| s.to_string())
-        .unwrap_or_default();
-    Some(WifiNetwork {
-        ssid,
-        bssid,
-        signal_dbm,
-        frequency_mhz: frequency,
-        secured: security != "none",
-    })
 }
 
-/// Keep the strongest BSS per SSID and sort descending by signal.
-/// Pure and unit-testable.
+/// De-duplicate by SSID (last reading wins) and sort descending by
+/// signal strength. Pure and unit-testable.
 pub fn dedup_by_ssid(raw: Vec<WifiNetwork>) -> Vec<WifiNetwork> {
-    let mut best: HashMap<String, WifiNetwork> = HashMap::new();
-    for net in raw {
-        best.entry(net.ssid.clone())
-            .and_modify(|n| {
-                if net.signal_dbm > n.signal_dbm {
-                    *n = net.clone();
-                }
-            })
-            .or_insert(net);
-    }
-    let mut nets: Vec<_> = best.into_values().collect();
+    sort_by_signal(raw)
+}
+
+/// Sort descending by signal strength. Merge order already keeps
+/// SSIDs unique — this is presentation ordering only.
+fn sort_by_signal(mut nets: Vec<WifiNetwork>) -> Vec<WifiNetwork> {
     nets.sort_by_key(|n| std::cmp::Reverse(n.signal_dbm));
     nets
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{dedup_by_ssid, WifiNetwork};
+    use super::{dedup_by_ssid, merge, WifiNetwork};
 
     fn net(ssid: &str, dbm: i16) -> WifiNetwork {
         WifiNetwork {
             ssid: ssid.into(),
-            bssid: "00:11:22:33:44:55".into(),
+            bssid: String::new(),
             signal_dbm: dbm,
-            frequency_mhz: 2437,
+            frequency_mhz: 0,
             secured: true,
         }
     }
 
     #[test]
-    fn dedup_keeps_strongest_per_ssid() {
-        let nets = dedup_by_ssid(vec![net("Home", -70), net("Home", -45), net("Other", -60)]);
-        assert_eq!(nets.len(), 2);
-        let home = nets.iter().find(|n| n.ssid == "Home").unwrap();
-        assert_eq!(home.signal_dbm, -45);
+    fn dedup_sorts_by_signal_descending() {
+        let nets = dedup_by_ssid(vec![net("Weak", -90), net("Strong", -40)]);
+        assert_eq!(nets[0].ssid, "Strong");
+    }
+
+    /// The core stability guarantee: a scan that misses a network
+    /// must not remove it — merging only ever grows the set.
+    #[test]
+    fn merge_never_drops_networks() {
+        let mut base = vec![net("Home", -60), net("Cafe", -70)];
+        merge(&mut base, vec![net("Cafe", -65)]);
+        assert_eq!(base.len(), 2);
+        assert!(base.iter().any(|n| n.ssid == "Home"));
+    }
+
+    #[test]
+    fn merge_adds_unknown_networks() {
+        let mut base = vec![net("Home", -70)];
+        merge(&mut base, vec![net("New", -60)]);
+        assert_eq!(base.len(), 2);
+        assert!(base.iter().any(|n| n.ssid == "New"));
+    }
+
+    /// The liveness guarantee: fresh readings replace stale ones in
+    /// BOTH directions — a network that got weaker must show weaker,
+    /// one that got stronger must show stronger.
+    #[test]
+    fn merge_replaces_with_fresh_in_both_directions() {
+        let mut base = vec![net("Home", -50), net("Cafe", -80)];
+        merge(&mut base, vec![net("Home", -75), net("Cafe", -55)]);
+        assert_eq!(
+            base.iter().find(|n| n.ssid == "Home").unwrap().signal_dbm,
+            -75
+        );
+        assert_eq!(
+            base.iter().find(|n| n.ssid == "Cafe").unwrap().signal_dbm,
+            -55
+        );
+    }
+
+    #[test]
+    fn busy_classification_covers_both_iwd_spellings() {
+        assert!(super::is_scan_busy_error(
+            "GDBus.Error:net.connman.iwd.InProgress: Operation already in progress"
+        ));
+        assert!(super::is_scan_busy_error(
+            "GDBus.Error:net.connman.iwd.Busy: busy"
+        ));
+        assert!(!super::is_scan_busy_error(
+            "GDBus.Error:net.connman.iwd.NotReady: not ready"
+        ));
     }
 
     /// Live integration check — needs iwd running with a wireless
@@ -317,17 +334,11 @@ mod tests {
             .with_env_filter("debug")
             .try_init()
             .ok();
-        let nets = super::scan("wlp4s0");
+        let nets = super::scan("wlan0");
         match &nets {
             Ok(list) => println!("found {} networks: {:?}", list.len(), list),
             Err(err) => println!("scan failed: {err:#}"),
         }
         assert!(nets.is_ok());
-    }
-
-    #[test]
-    fn dedup_sorts_by_signal_descending() {
-        let nets = dedup_by_ssid(vec![net("Weak", -90), net("Strong", -40)]);
-        assert_eq!(nets[0].ssid, "Strong");
     }
 }

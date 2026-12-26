@@ -29,7 +29,6 @@ const ROOT_PATH: &str = "/net/connman/iwd";
 const AGENT_MGR_IFACE: &str = "net.connman.iwd.AgentManager";
 const DEVICE_IFACE: &str = "net.connman.iwd.Device";
 const STATION_IFACE: &str = "net.connman.iwd.Station";
-const STATION_DIAG_IFACE: &str = "net.connman.iwd.StationDiagnostic";
 const NETWORK_IFACE: &str = "net.connman.iwd.Network";
 const KNOWN_NETWORK_IFACE: &str = "net.connman.iwd.KnownNetwork";
 
@@ -145,7 +144,7 @@ pub fn connected_ssid(iface: &str) -> Option<String> {
 
 /// Fail fast when the wifi radio is rfkill-blocked — a blocked card
 /// scans fine but can never transmit, which reads as a dead connect.
-fn rfkill_check(iface: &str) -> Result<()> {
+pub(crate) fn rfkill_check(iface: &str) -> Result<()> {
     if let Some(sw) = super::rfkill::wlan_blocked(iface) {
         let way = if sw.hard {
             "hardware switch"
