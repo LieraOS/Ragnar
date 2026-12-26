@@ -10,6 +10,9 @@ process, two roles:
   windowlessly in the background, watches the VALARM times of all
   appointments and on a due reminder shows a small card that slides
   in from the right screen edge, stays ~18 s and slides back out.
+  Hovering the card with the pointer pauses its hold time — longer
+  texts stay readable; leaving resumes the configured duration
+  where it stopped.
   Kept alive via `app.hold()` — no window required. Intended as a
   session autostart.
 - **Window mode** (`ragnar-raven --day=YYYYMMDD`): opens the compact
@@ -90,7 +93,9 @@ cargo build --release
   presets + custom offset, per-appointment sound picker)
 - `src/reminder.rs` — reminder daemon loop (VALARM scheduling)
 - `src/card.rs` — the slide-in card: category accents, per-monitor
-  windows, card registry, card sounds
+  windows, card registry, card sounds, hover-pause wiring
+- `src/cardclock.rs` — the pure animation-clock decision (hold
+  freezes under the pointer, slides never pause) — unit-tested
 - `src/notify.rs` — org.freedesktop.Notifications server + history
 - `src/main.rs` — application entry, single-instance/D-Bus wiring
 - `src/util.rs` — atomic file writes

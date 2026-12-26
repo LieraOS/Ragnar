@@ -273,6 +273,21 @@ fn spawn_card(
     card.append(&body);
     win.set_child(Some(&card));
 
+    // Hover state shared with the tick callback: pointer over the
+    // card pauses its hold phase so longer texts stay readable;
+    // leaving resumes the configured duration where it stopped.
+    let hovered = Rc::new(std::cell::Cell::new(false));
+    let motion = gtk4::EventControllerMotion::new();
+    {
+        let h = hovered.clone();
+        motion.connect_enter(move |_, _, _| h.set(true));
+    }
+    {
+        let h = hovered.clone();
+        motion.connect_leave(move |_| h.set(false));
+    }
+    win.add_controller(motion);
+
     // Track notification cards under their id; expiry removes them.
     if let Some(nid) = id {
         CARDS.with(|c| {
@@ -287,21 +302,13 @@ fn spawn_card(
     let w = win.clone();
     let hold = hold_ms(); // read once — not per frame
     win.add_tick_callback(move |_, _clock| {
-        let ms = st.get() + 16;
+        let ms = crate::cardclock::next_ms(st.get(), hold, hovered.get());
         st.set(ms);
-        const SLIDE: u64 = 350;
-        let total = SLIDE * 2 + hold;
-        let off = if ms < SLIDE {
-            // ease in
-            -CARD_WIDTH as f64 + (CARD_WIDTH as f64 + 8.0) * (ms as f64 / SLIDE as f64)
-        } else if ms < SLIDE + hold {
-            8.0
-        } else {
-            // ease out
-            let t = (ms - SLIDE - hold) as f64 / SLIDE as f64;
-            8.0 - (CARD_WIDTH as f64 + 8.0) * t.min(1.0)
-        };
-        w.set_margin(Edge::Right, off.round() as i32);
+        let total = crate::cardclock::total_ms(hold);
+        w.set_margin(
+            Edge::Right,
+            crate::cardclock::margin_right(ms, hold, CARD_WIDTH),
+        );
         if ms >= total {
             // Natural expiry: drop the window from the registry and
             // emit NotificationClosed(id, 1) — but only if the card

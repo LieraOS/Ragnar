@@ -4,6 +4,7 @@
 //! surface docked to the right screen edge.
 
 mod card;
+mod cardclock;
 mod dialog;
 mod i18n;
 mod ical;

@@ -147,49 +147,6 @@ pub fn sanitize_settings() {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The actual corruption observed in the wild: ragnar-settings
-    /// appended `[notifications` sections on every sound write.
-    const CORRUPT: &str = "[notifications\nsound = default\n[notifications\nsound_volume = 91\n[notifications]\nduration_s = 15\nhistory_days = 0\n";
-
-    #[test]
-    fn lookup_reads_valid_section_despite_broken_ones() {
-        assert_eq!(
-            ini_lookup(CORRUPT, "notifications", "history_days").as_deref(),
-            Some("0")
-        );
-    }
-
-    #[test]
-    fn lookup_returns_none_for_absent() {
-        assert_eq!(ini_lookup(CORRUPT, "notifications", "sound"), None);
-        assert_eq!(ini_lookup("[a]\nx = 1\n", "a", "y"), None);
-    }
-
-    #[test]
-    fn repair_merges_broken_and_duplicate_sections() {
-        let out = repaired_ini(CORRUPT).expect("file is dirty");
-        assert_eq!(
-            out,
-            "[notifications]\nsound = default\nsound_volume = 91\nduration_s = 15\nhistory_days = 0\n"
-        );
-    }
-
-    #[test]
-    fn repair_keeps_later_sections() {
-        let fixed = repaired_ini("[a]\nx = 1\n[a\ny = 2\n").unwrap();
-        assert_eq!(fixed, "[a]\nx = 1\ny = 2\n");
-    }
-
-    #[test]
-    fn repair_leaves_clean_files_alone() {
-        assert!(repaired_ini("[a]\nx = 1\n[b]\ny = 2\n").is_none());
-    }
-}
-
 /// Directory for per-appointment sound copies — user-picked files
 /// are copied here so the .ics keeps working after the original is
 /// moved or deleted.
@@ -231,5 +188,48 @@ pub fn write_atomic(path: &Path, data: &str) {
     };
     if fs::write(&tmp, data).is_ok() {
         let _ = fs::rename(&tmp, path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The actual corruption observed in the wild: ragnar-settings
+    /// appended `[notifications` sections on every sound write.
+    const CORRUPT: &str = "[notifications\nsound = default\n[notifications\nsound_volume = 91\n[notifications]\nduration_s = 15\nhistory_days = 0\n";
+
+    #[test]
+    fn lookup_reads_valid_section_despite_broken_ones() {
+        assert_eq!(
+            ini_lookup(CORRUPT, "notifications", "history_days").as_deref(),
+            Some("0")
+        );
+    }
+
+    #[test]
+    fn lookup_returns_none_for_absent() {
+        assert_eq!(ini_lookup(CORRUPT, "notifications", "sound"), None);
+        assert_eq!(ini_lookup("[a]\nx = 1\n", "a", "y"), None);
+    }
+
+    #[test]
+    fn repair_merges_broken_and_duplicate_sections() {
+        let out = repaired_ini(CORRUPT).expect("file is dirty");
+        assert_eq!(
+            out,
+            "[notifications]\nsound = default\nsound_volume = 91\nduration_s = 15\nhistory_days = 0\n"
+        );
+    }
+
+    #[test]
+    fn repair_keeps_later_sections() {
+        let fixed = repaired_ini("[a]\nx = 1\n[a\ny = 2\n").unwrap();
+        assert_eq!(fixed, "[a]\nx = 1\ny = 2\n");
+    }
+
+    #[test]
+    fn repair_leaves_clean_files_alone() {
+        assert!(repaired_ini("[a]\nx = 1\n[b]\ny = 2\n").is_none());
     }
 }

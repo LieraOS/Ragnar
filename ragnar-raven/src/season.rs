@@ -102,9 +102,7 @@ pub fn greeting(fest: Festival, day: u32, days: u32, shown: &mut Vec<usize>) -> 
             single(fest)
         } else {
             // Available = pool minus what this tide already drew.
-            let mut avail: Vec<usize> = (0..pool.len())
-                .filter(|i| !shown.contains(i))
-                .collect();
+            let mut avail: Vec<usize> = (0..pool.len()).filter(|i| !shown.contains(i)).collect();
             if avail.is_empty() {
                 // Tide longer than the pool: start a fresh round —
                 // repetition is allowed only once everything came.

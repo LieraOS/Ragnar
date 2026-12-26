@@ -10,7 +10,9 @@ werden im Verlauf gesammelt. Ein Prozess, zwei Rollen:
   im Hintergrund, überwacht die VALARM-Zeitpunkte aller Termine und
   zeigt bei Fälligkeit eine kleine Karte, die von der rechten
   Bildschirmkante hereinslidet, ~18 s bleibt und wieder
-  verschwindet. Anwendung über `app.hold()` — kein Fenster nötig.
+  verschwindet. Zeigt der Mauszeiger auf die Karte, pausiert ihre
+  Standzeit — längere Texte bleiben lesbar; beim Wegbewegen läuft
+  die eingestellte Dauer ab der Pause weiter. Anwendung über `app.hold()` — kein Fenster nötig.
   Gedacht als Session-Autostart.
 - **Fenster-Modus** (`ragnar-raven --day=YYYYMMDD`): öffnet das
   kompakte Tagesfenster oben rechts (Layer-Shell, ~360 px breit,
@@ -94,7 +96,10 @@ cargo build --release
   Presets + freier Offset, Ton-Auswahl pro Termin)
 - `src/reminder.rs` — Reminder-Daemon-Loop (VALARM-Scheduling)
 - `src/card.rs` — die Slide-in-Karte: Kategorie-Akzente, Fenster
-  pro Monitor, Karten-Registry, Karten-Töne
+  pro Monitor, Karten-Registry, Karten-Töne, Hover-Pausen-Verdrahtung
+- `src/cardclock.rs` — die pure Animations-Taktentscheidung (Standzeit
+  friert unter dem Zeiger ein, Slides pausieren nie) — per Unit-Tests
+  abgesichert
 - `src/notify.rs` — org.freedesktop.Notifications-Server + Verlauf
 - `src/main.rs` — Einstieg, Single-Instance/D-Bus-Verdrahtung
 - `src/util.rs` — atomare Datei-Schreibzugriffe

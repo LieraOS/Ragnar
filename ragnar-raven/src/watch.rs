@@ -59,11 +59,12 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-
 /// Path of the season-greeting state file — the date of the last
 /// greeted festival, so restarts on the same day stay silent.
 fn season_state_path() -> std::path::PathBuf {
-    glib::user_data_dir().join("ragnar-raven").join("season_state")
+    glib::user_data_dir()
+        .join("ragnar-raven")
+        .join("season_state")
 }
 
 /// Greet at the first session start of each day inside a festival
@@ -78,9 +79,13 @@ fn check_season() {
     if !crate::util::ini_bool("notifications", "watch_seasons").unwrap_or(true) {
         return;
     }
-    let Ok(now) = glib::DateTime::now_local() else { return };
+    let Ok(now) = glib::DateTime::now_local() else {
+        return;
+    };
     let (y, m, d) = (now.year(), now.month() as u32, now.day_of_month() as u32);
-    let Some(tide) = ragnar_shared::calendar::tide_on(y, m, d) else { return };
+    let Some(tide) = ragnar_shared::calendar::tide_on(y, m, d) else {
+        return;
+    };
     let today = format!("{y:04}-{m:02}-{d:02}");
     // State file: date | festival | last tide day | drawn indices —
     // one line, pipe-separated. The day counter strictly grows
@@ -96,10 +101,7 @@ fn check_season() {
             last_date = parts[0].to_string();
             last_fest = parts[1].to_string();
             last_day = parts[2].parse().unwrap_or(0);
-            shown = parts[3]
-                .split(',')
-                .filter_map(|s| s.parse().ok())
-                .collect();
+            shown = parts[3].split(',').filter_map(|s| s.parse().ok()).collect();
         }
     }
     if last_date == today {
@@ -115,7 +117,10 @@ fn check_season() {
         let _ = std::fs::create_dir_all(dir);
     }
     let idx: Vec<String> = shown.iter().map(|i| i.to_string()).collect();
-    let _ = std::fs::write(&p, format!("{today}|{fest_key}|{}|{}", tide.day, idx.join(",")));
+    let _ = std::fs::write(
+        &p,
+        format!("{today}|{fest_key}|{}|{}", tide.day, idx.join(",")),
+    );
     crate::notify::announce_local(
         Category::Appointment,
         Some(&gio::ThemedIcon::new("emblem-favorite").upcast()),
