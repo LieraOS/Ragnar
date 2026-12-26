@@ -10,7 +10,6 @@ use gio::prelude::*;
 // Every schema open is guarded: a missing schema yields the
 // documented defaults instead of aborting the daemon.
 
-
 use gio::Settings;
 
 /// Power schema: idle dimming and suspend timers (Ragnar-owned).
@@ -67,28 +66,24 @@ pub fn snapshot() -> ScreenlockSettings {
     ScreenlockSettings {
         idle_delay: session.map_or(300, |s| s.uint("idle-delay")),
         lock_delay: saver.as_ref().map_or(0, |s| s.uint("lock-delay")),
-        lock_enabled: saver
-            .as_ref()
-            .map_or(true, |s| s.boolean("lock-enabled")),
-        disable_lock_screen: lockdown.map_or(false, |s| s.boolean("disable-lock-screen")),
-        idle_dim: power.as_ref().map_or(true, |s| s.boolean("idle-dim")),
+        lock_enabled: saver.as_ref().is_none_or(|s| s.boolean("lock-enabled")),
+        disable_lock_screen: lockdown.is_some_and(|s| s.boolean("disable-lock-screen")),
+        idle_dim: power.as_ref().is_none_or(|s| s.boolean("idle-dim")),
         idle_brightness: power.as_ref().map_or(30, |s| s.int("idle-brightness")),
         sleep_ac_timeout: power
             .as_ref()
             .map_or(3600, |s| s.int("sleep-inactive-ac-timeout")),
-        sleep_ac_type: power
-            .as_ref()
-            .map_or_else(|| "suspend".to_string(), |s| {
-                s.string("sleep-inactive-ac-type").to_string()
-            }),
+        sleep_ac_type: power.as_ref().map_or_else(
+            || "suspend".to_string(),
+            |s| s.string("sleep-inactive-ac-type").to_string(),
+        ),
         sleep_bat_timeout: power
             .as_ref()
             .map_or(1200, |s| s.int("sleep-inactive-battery-timeout")),
-        sleep_bat_type: power
-            .as_ref()
-            .map_or_else(|| "suspend".to_string(), |s| {
-                s.string("sleep-inactive-battery-type").to_string()
-            }),
+        sleep_bat_type: power.as_ref().map_or_else(
+            || "suspend".to_string(),
+            |s| s.string("sleep-inactive-battery-type").to_string(),
+        ),
         picture_uri: saver.map_or_else(String::new, |s| s.string("picture-uri").to_string()),
     }
 }

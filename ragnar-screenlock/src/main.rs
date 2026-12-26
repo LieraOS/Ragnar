@@ -18,17 +18,22 @@ mod backlight;
 mod battery;
 mod dbus_svc;
 mod idle;
+mod live;
 mod locker;
 mod settings;
-
-use gio::prelude::*;
 
 fn main() {
     // Own the bus name first (REPLACE lets us take it from the legacy
     // daemon during the transition); then rebuild swayidle once and
     // stay resident on the GLib main loop.
     let _owner = dbus_svc::own_name();
-    if !idle::rebuild() {
+    if live::is_live_session() {
+        // Live sessions never idle-lock: the live user has no
+        // password, so any lockout is permanent — and an installer
+        // screen must stay visible anyway. swayidle is not started
+        // at all: no idle lock, no blanking, no timed suspend.
+        eprintln!("ragnar-screenlock: live session — idle orchestration and locking disabled");
+    } else if !idle::rebuild() {
         eprintln!(
             "ragnar-screenlock: required helper binaries missing, idle orchestration disabled"
         );

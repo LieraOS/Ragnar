@@ -45,15 +45,12 @@ pub fn on_battery() -> bool {
                 d.any(|e| {
                     e.ok()
                         .and_then(|e| {
-                            fs::read_to_string(e.path().join("type"))
-                                .ok()
-                                .map(|s| {
-                                    s.trim() == "Mains"
-                                        && fs::read_to_string(e.path().join("online"))
-                                            .map(|o| o.trim() == "1")
-                                            .unwrap_or(false)
-                                })
-                                .map(|on| on)
+                            fs::read_to_string(e.path().join("type")).ok().map(|s| {
+                                s.trim() == "Mains"
+                                    && fs::read_to_string(e.path().join("online"))
+                                        .map(|o| o.trim() == "1")
+                                        .unwrap_or(false)
+                            })
                         })
                         .unwrap_or(false)
                 })

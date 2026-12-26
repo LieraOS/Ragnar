@@ -10,12 +10,9 @@ use std::path::Path;
 
 /// Which locker to run — first found wins (gtklock preferred).
 pub fn which() -> Option<&'static str> {
-    for app in ["gtklock", "swaylock"] {
-        if gio::glib::find_program_in_path(app).is_some() {
-            return Some(app);
-        }
-    }
-    None
+    ["gtklock", "swaylock"]
+        .into_iter()
+        .find(|&app| gio::glib::find_program_in_path(app).is_some())
 }
 
 /// Full lock command line for the current session configuration.
@@ -60,14 +57,11 @@ fn first_existing(name: &str) -> Option<String> {
         "{}/ragnar-desktop/{name}",
         glib::user_config_dir().display()
     );
-    for cand in [
+    [
         user,
         format!("/etc/ragnar-desktop/{name}"),
         format!("/usr/share/ragnar-desktop/{name}"),
-    ] {
-        if Path::new(&cand).exists() {
-            return Some(cand);
-        }
-    }
-    None
+    ]
+    .into_iter()
+    .find(|cand| Path::new(cand).exists())
 }

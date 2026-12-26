@@ -7,7 +7,7 @@
 // daemon exposed — keybinds (Super+L), swayidle hooks and the
 // suspend path keep calling them unchanged.
 
-use crate::{backlight, battery, locker, settings};
+use crate::{backlight, battery, live, locker, settings};
 use gio::prelude::*;
 
 const NAME: &str = "org.lieraos.ragnar.Screenlock";
@@ -47,7 +47,8 @@ fn register(conn: &gio::DBusConnection) {
     let Some(info) = node.lookup_interface(NAME) else {
         return;
     };
-    let _ = conn.register_object(PATH, &info)
+    let _ = conn
+        .register_object(PATH, &info)
         .method_call(|_c, _s, _p, _i, method, _params, inv| {
             match method {
                 "Lock" => spawn_lock(),
@@ -66,7 +67,12 @@ fn register(conn: &gio::DBusConnection) {
 }
 
 /// Spawns the locker command built from the current settings.
+/// Dead in live sessions — a manual lock there is the same
+/// permanent lockout as an idle one, just faster.
 fn spawn_lock() {
+    if live::is_live_session() {
+        return;
+    }
     let cmd = locker::command(&settings::snapshot().picture_uri);
     if cmd.is_empty() {
         return;
