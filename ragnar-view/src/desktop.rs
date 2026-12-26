@@ -156,11 +156,21 @@ impl Surface {
             }
         });
         self.window.add_controller(motion);
+        // Any-button press handling: a drag's release can be
+        // swallowed when buttons are combined (mouse events share
+        // one event sequence), so the band must not depend on the
+        // release alone — every press arriving mid-drag finalizes
+        // the selection where the pointer stands. Without this the
+        // band outlives its gesture and strands on the desktop.
         let press = gtk4::GestureClick::new();
-        press.set_button(1);
+        press.set_button(0);
         let s3 = self.clone();
-        press.connect_pressed(move |_, _, x, y| {
-            if !s3.over_icon(x, y) {
+        press.connect_pressed(move |g, _, x, y| {
+            if s3.rubber_active() {
+                s3.end_rubber(x, y);
+                return;
+            }
+            if g.current_button() == 1 && !s3.over_icon(x, y) {
                 s3.begin_rubber(x, y);
             }
         });
@@ -328,5 +338,4 @@ impl Surface {
             .find(|(_, v)| *v == w)
             .map(|(k, _)| k.clone())
     }
-
 }

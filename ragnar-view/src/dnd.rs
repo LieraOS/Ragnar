@@ -152,9 +152,13 @@ pub(crate) fn install_drop_target(s: &Rc<Surface>) {
     target.connect_accept(move |_, _drop| true);
     let s_drop = s.clone();
     target.connect_drop(move |target, value, x, y| {
-        let internal = ACTIVE.with(|a| a.borrow().as_ref().map(|drag| {
-            finish_reposition(&s_drop, drag, x, y);
-        })).is_some();
+        let internal = ACTIVE
+            .with(|a| {
+                a.borrow().as_ref().map(|drag| {
+                    finish_reposition(&s_drop, drag, x, y);
+                })
+            })
+            .is_some();
         if internal {
             return true;
         }
@@ -180,10 +184,7 @@ fn finish_reposition(s: &Rc<Surface>, drag: &RepositionDrag, x: f64, y: f64) {
     let Some((primary_id, primary_start)) = drag.items.first() else {
         return;
     };
-    let primary_new = (
-        (x - drag.grip.0) as i32,
-        (y - drag.grip.1) as i32,
-    );
+    let primary_new = ((x - drag.grip.0) as i32, (y - drag.grip.1) as i32);
     for (id, start) in &drag.items {
         let pos = if id == primary_id {
             primary_new
@@ -231,15 +232,10 @@ fn accept_external(s: &Rc<Surface>, files: Vec<gio::File>, x: f64, y: f64, shift
     }
     // Positions first: the layout entry costs nothing when a copy
     // fails — it simply never shows.
-    let cell_h = crate::layout::CELL_H as i32;
+    let cell_h = crate::layout::CELL_H;
     for (i, (_, target)) in planned.iter().enumerate() {
         let spot = (x as i32, y as i32 + i as i32 * cell_h);
-        crate::layout::assign(
-            &mut s.shared.borrow_mut(),
-            &s.conn,
-            &target.uri(),
-            spot,
-        );
+        crate::layout::assign(&mut s.shared.borrow_mut(), &s.conn, &target.uri(), spot);
     }
     std::thread::spawn(move || {
         for (src_file, target) in planned {

@@ -6,8 +6,8 @@
 //! desktop right-click menus. Replaces the legacy ragnar-desktop-view.
 
 mod desktop;
-mod dnd;
 mod dialogs;
+mod dnd;
 mod fxcfg;
 mod fxlabel;
 mod i18n;
@@ -19,8 +19,8 @@ mod menu_file;
 mod prefs;
 mod refresh;
 mod rubber;
-mod watch;
 mod surfaces;
+mod watch;
 
 use gtk4::prelude::*;
 use libadwaita as adw;
